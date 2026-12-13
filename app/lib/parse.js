@@ -733,6 +733,23 @@ function sourceRank(source) {
   return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 3;
 }
 
+// Host rank (v1.6.5, desktop quality-first): HdHub serves one file
+// from several hosts, and its hubcloud copies (pixel./gpdl.
+// hubcloud.mov) answer 400/404 — dead on both episodes tested live
+// (Bigg Boss S20E76, Dhindora S02E05, 21 Nov 2026). The merge already
+// collapses same-file copies to the pixeldrain one; a hubcloud row
+// that survives has NO working copy, so under quality-first its big
+// size would float it to #1 and autoplay would waste its first try
+// on a dead link. Desktop therefore demotes hubcloud rows below
+// every playable row (right after Hindi-first). They stay in the
+// list — demoted, never dropped: if hubcloud ever revives, the rows
+// are still reachable, and a title with ONLY hubcloud rows still
+// shows them. Torrents and other hosts rank 0.
+function hostRank(p) {
+  const u = (p && p.raw && p.raw.url) || '';
+  return /\/\/[^/]*hubcloud/i.test(u) ? 1 : 0;
+}
+
 // Full pipeline for one source's raw streams: parse -> filter -> sort.
 // Returns { kept: [parsed], cam: [parsed], dropped: { reason: count } }.
 // CAM streams (v1.1.2 last-resort fallback): a row that fails ONLY the
@@ -750,7 +767,7 @@ function processSourceStreams(sourceName, rawStreams, opts = {}) {
   // is exactly the old rule (2160 + 1440 dropped; 1080 dropped only
   // when maxRes is 720). 1080i counts as 1080 for the cap (it was kept
   // at maxRes 1080 before, and must stay kept). opts.profileCfg is the
-  // resolved profile cfg (defaults to desktop = v1.2.4 behaviour).
+  // resolved profile cfg (defaults to the desktop profile).
   const maxRes = typeof opts.maxRes === 'number' ? opts.maxRes : 1080;
   const profileCfg = (opts.profileCfg && typeof opts.profileCfg === 'object')
     ? opts.profileCfg : DEFAULT_PROFILES.desktop;
@@ -889,15 +906,17 @@ function qualityTier(visual) {
 
 // v1.2.7: data-driven comparator. A profile cfg (see
 // lib/profiles.js) drives the whole rank:
-//   keyOrder: which keys, in which order (desktop/phone:
-//   language > resolution > sizeClass > tier > size > seeders; TV:
-//   language > tier > resolution > size > seeders — no size class).
+//   keyOrder: which keys, in which order (desktop v1.6.5:
+//   language > host > resolution > tier > source > size > seeders,
+//   quality-first; phone: language > resolution > source >
+//   sizeClass > tier > size > seeders, data-saving; TV:
+//   language > tier > resolution > source > size > seeders).
 //   resolutionOrder: resolutions best-first; a resolution NOT in the
 //   list ranks last (the filter drops it first when the profile
-//   disables it). sizeClassOrder: null = size classes off (TV).
-//   tierOrder: quality tiers best-first; 'none' = no source tag.
-//   sizeDirection: 'asc' (smaller first — data saving) or 'desc'
-//   (bigger first — TV, bigger = better quality).
+//   disables it). sizeClassOrder: null = size classes off
+//   (desktop/TV). tierOrder: quality tiers best-first; 'none' = no
+//   source tag. sizeDirection: 'asc' (smaller first — data saving,
+//   phone) or 'desc' (bigger first — desktop/TV, better quality).
 function tierRank(visual, tierOrder) {
   let best = tierOrder.length; // unknown tag ranks after every listed tier
   for (const t of visual) {
@@ -929,6 +948,10 @@ function compareWithProfile(a, b, cfg) {
       const la = a.unknownLang ? 4 : languageRank(a.langs);
       const lb = b.unknownLang ? 4 : languageRank(b.langs);
       if (la !== lb) return la - lb;
+    } else if (key === 'host') {
+      const ha = hostRank(a);
+      const hb = hostRank(b);
+      if (ha !== hb) return ha - hb;
     } else if (key === 'resolution') {
       const ra = resolutionRankFor(a.resolution, cfg.resolutionOrder);
       const rb = resolutionRankFor(b.resolution, cfg.resolutionOrder);
@@ -970,10 +993,10 @@ function compareCamWithProfile(a, b, cfg) {
   return compareWithProfile(a, b, cfg);
 }
 
-// The desktop default cfg reproduces v1.2.4 EXACTLY (same key order,
-// same resolution/tier/size-class orders, same size-asc + seeders
-// tiebreak) — compareParsed delegates to it, so desktop output is
-// byte-identical to v1.2.4 for the same inputs.
+// compareParsed delegates to the desktop default cfg (quality-first
+// since v1.6.5; it reproduced v1.2.4 exactly until then). Callers
+// that know the device pass explicit profile comparators instead
+// (see mergeStreamResults); this is the desktop fallback.
 const { DEFAULT_PROFILES } = require('./profiles');
 
 function compareParsed(a, b) {
@@ -1101,7 +1124,7 @@ module.exports = {
   parseLanguages, parseAudioLanguages, parseChannels, parseResolution,
   parseSeeders, parseReleaseGroup, parseDuration, parseReady,
   parseDebridProvider, durationSeconds, sizeBytes,
-  isExpiredSignedUrl, sourceRank,
+  isExpiredSignedUrl, sourceRank, hostRank,
   languageVerdict, languageRank, compareParsed, compareCam, sizeClass,
   qualityTier, compareWithProfile, compareCamWithProfile,
   tierRank, resolutionRankFor, sizeClassRank,

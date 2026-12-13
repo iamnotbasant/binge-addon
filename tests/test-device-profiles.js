@@ -4,13 +4,14 @@
 // Covers: (1) UA detection matrix — Android phone, iPhone, Windows /
 // macOS / Linux desktop, Android TV, Fire TV, webOS, Tizen, unknown /
 // missing UA -> desktop; (2) the three profile comparators on synthetic
-// rows — desktop MUST be byte-identical to v1.2.4 compareParsed (the
-// same mixed list sorts identically through both), phone puts 720p
-// first with 1080p below (never dropped), TV allows 2160p, orders by
-// tier then resolution desc then size DESC; (3) profile data —
-// normalizeProfiles repairs bad values, custom profiles resolve and
-// slug-collisions are disambiguated; (4) merge sort-before-slice
-// invariant holds under a profile comparator.
+// rows — desktop is quality-first since v1.6.5 (compareParsed delegates
+// to the desktop default, so the same mixed list sorts identically
+// through both), phone puts 720p first with 1080p below (never
+// dropped), TV allows 2160p, orders by tier then resolution desc then
+// size DESC; (3) profile data — normalizeProfiles repairs bad values,
+// custom profiles resolve and slug-collisions are disambiguated;
+// (4) merge sort-before-slice invariant holds under a profile
+// comparator.
 //
 // Fixtures: synthetic Torrentio-style rows (same helper shape as
 // test-size-ranking.js). Run: node tests/test-device-profiles.js
@@ -85,9 +86,9 @@ runWithRequest({ headers: {} }, 'custom:my-mix', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Desktop comparator is byte-identical to v1.2.4 compareParsed
+// 2. Desktop comparator (quality-first since v1.6.5) == compareParsed
 // ---------------------------------------------------------------------------
-console.log('\n=== 2. Desktop == v1.2.4 compareParsed ===');
+console.log('\n=== 2. Desktop quality-first == compareParsed ===');
 const mixed = [
   synth('Dangal.2016.1080p.BluRay.x264', 40, '32.18 GB'),
   synth('Dangal.2016.1080p.BluRay.x264', 19, '2.01 GB'),
@@ -102,8 +103,13 @@ const viaOld = processSourceStreams('torrentio', mixed.map((r) => ({ ...r })));
 const viaNew = processSourceStreams('torrentio', mixed.map((r) => ({ ...r })), { profileCfg: DEFAULT_PROFILES.desktop });
 eq(desc(viaNew.kept).join(' | '), desc(viaOld.kept).join(' | '),
   'desktop profile sort == compareParsed sort on the same mixed list');
-eq(desc(viaNew.kept)[0], '1080p BluRay', 'desktop top is the 2.01 GB efficient BluRay (not the 32 GB Remux)');
-eq(desc(viaNew.kept)[5], '1080p BluRay', 'the 32.18 GB oversized BluRay sits below all efficient 1080p (index 5)');
+eq(desc(viaNew.kept).join(' | '),
+  '1080p BluRay | 1080p BluRay | 1080p WEB-DL | 1080p WEBRip | 1080p HDRip | 1080p | 720p BluRay | 720p HDRip',
+  'desktop order (v1.6.5): 1080p first, tier inside, size desc inside tier, 720p last');
+eq(desc(viaNew.kept)[0], '1080p BluRay', 'desktop top is a BluRay');
+eq(formatStream(viaNew.kept[0]).description.split('\n')[2], 'Size: 32.18 GB',
+  'desktop top is the 32.18 GB BluRay (v1.6.5 quality-first: biggest best-tier file first)');
+eq(desc(viaNew.kept)[5], '1080p', 'the no-tier 1080p row sits below every tiered 1080p (index 5)');
 eq(desc(viaNew.kept)[viaNew.kept.length - 1], '720p HDRip', 'desktop last is a 720p row (resolution key: all 1080p first)');
 check(viaNew.kept.every((p) => p.resolution !== 2160), 'desktop keeps zero 2160p');
 
@@ -191,7 +197,8 @@ const bad = normalizeProfiles({
 eq(bad.profiles.desktop.tierOrder.join(','), DEFAULT_PROFILES.desktop.tierOrder.join(','),
   'bad tierOrder (missing entries) falls back to the default');
 eq(bad.profiles.desktop.maxRes, 1080, 'desktop maxRes clamped to 1080 (2160p is TV-only)');
-eq(bad.profiles.desktop.sizeDirection, 'asc', 'bad sizeDirection falls back to asc');
+eq(bad.profiles.desktop.sizeDirection, 'desc',
+  'bad sizeDirection falls back to the desktop default (desc since v1.6.5)');
 eq(bad.profiles.phone.resolutionOrder.join(','), '720,1080',
   'phone resolutionOrder deduped + invalid entries dropped (720 first kept)');
 eq(bad.profiles.phone.sizeClassOrder.join(','), '3,2,1,0', 'phone sizeClassOrder reorder is kept');

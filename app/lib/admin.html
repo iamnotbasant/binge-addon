@@ -879,7 +879,7 @@
   <div class="login-card">
     <div class="login-brand">
       <h1 class="brand-title">Binge Addon</h1>
-      <span class="login-badge">v1.6.4</span>
+      <span class="login-badge">v1.6.5</span>
     </div>
     <p class="login-desc">Admin Dashboard — Manage catalogs, row settings, stream providers, and run manual rebuilds.</p>
     <div class="login-form">
@@ -900,7 +900,7 @@
     <div class="sidebar-header">
       <div class="brand-row">
         <h1 class="brand-title">Binge Addon</h1>
-        <span class="version-tag">v1.6.4</span>
+        <span class="version-tag">v1.6.5</span>
       </div>
       <div class="connection-status">
         <span class="status-dot" id="statusDot"></span>
@@ -973,7 +973,7 @@
           <span class="status-note">Mumbai region (bom1)</span>
         </div>
         <div class="status-row">
-          <span class="status-text"><span class="dot dot-neutral"></span><span id="addonStatusText">Binge Addon · v1.6.4</span></span>
+          <span class="status-text"><span class="dot dot-neutral"></span><span id="addonStatusText">Binge Addon · v1.6.5</span></span>
           <span class="status-note mono">ID: com.bharatstreams</span>
         </div>
         <div class="status-row">
@@ -1729,7 +1729,7 @@
   const RES_LABELS = { 2160: '2160p 4K', 1080: '1080p Full HD', 1080.1: '1080i', 720: '720p HD', 480: '480p' };
   const CLASS_LABELS = { 0: 'Efficient (chhota size)', 1: 'Bada', 2: 'Bahut bada (Remux)', 3: 'Chhota shak wala (SAMPLE)' };
   const PROFILE_META = {
-    desktop: { title: 'Desktop / Laptop', desc: 'Laptop jaisa abhi hai — Hindi 1080p pehle, size ke hisaab se.' },
+    desktop: { title: 'Desktop / Laptop', desc: 'Best quality pehle — Hindi 1080p, badi file pehle, data ki parwah nahi.' },
     phone: { title: 'Phone', desc: '720p screen — 720p pehle, 1080p fallback, 4K kabhi nahi.' },
     tv: { title: 'TV', desc: 'Sirf best quality — size ki parwah nahi, 4K allowed.' },
   };
@@ -1780,7 +1780,7 @@
           </div>
         </div>`).join('');
       const classes = p.sizeClassOrder === null
-        ? '<p class="card-desc">TV pe size class off hai — sirf quality matter karti hai, size nahi.</p>'
+        ? '<p class="card-desc">Is profile pe size class off hai — sirf quality matter karti hai, size nahi.</p>'
         : p.sizeClassOrder.map((c, i) => `
         <div class="stream-card-row">
           <div class="stream-provider-info"><strong>${escapeHtml(CLASS_LABELS[c] || ('Class ' + c))}</strong></div>
