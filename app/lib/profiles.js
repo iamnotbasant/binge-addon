@@ -9,11 +9,11 @@
 // A profile cfg drives the whole rank (see compareWithProfile in
 // lib/parse.js):
 //   keyOrder: which rank keys, in which order.
-//     desktop: language > host > resolution > tier > source > size >
-//       seeders (v1.6.5 quality-first — basant: best quality on the
-//       laptop, data no longer a worry; size classes off, bigger
-//       file first; 'host' demotes dead hubcloud links below every
-//       playable row, right after Hindi-first)
+//     desktop: language > host > resolution > source > sizeClass >
+//       tier > size > seeders (original data-saving order, restored
+//       v1.6.8 after a one-afternoon quality-first trial in v1.6.5;
+//       'host' demotes dead hubcloud links below every playable row,
+//       right after Hindi-first — kept from v1.6.5)
 //     phone: language > resolution > source > sizeClass > tier > size >
 //       seeders (data-saving order, unchanged since v1.2.7)
 //     TV: language > tier > resolution > source > size > seeders (no size class)
@@ -22,10 +22,10 @@
 //   resolutionOrder: resolutions best-first. A resolution NOT in the
 //     list is disabled for that profile (dropped at filter time).
 //   sizeClassOrder: size classes best-first; null = size classes off
-//     (desktop since v1.6.5, TV always).
+//     (TV only; desktop/phone use them).
 //   tierOrder: quality tiers best-first; 'none' = no source tag.
-//   sizeDirection: 'asc' (smaller first — data saving, phone) or
-//     'desc' (bigger first — desktop/TV, bigger = better quality).
+//   sizeDirection: 'asc' (smaller first — data saving, desktop/phone)
+//     or 'desc' (bigger first — TV, bigger = better quality).
 //   maxRes: resolution ceiling for the profile (desktop/phone never
 //     above 1080 — 2160p is TV-only).
 
@@ -36,13 +36,17 @@ const RESOLUTIONS = [2160, 1080, 1080.1, 720, 480];
 const SIZE_CLASSES = [0, 1, 2, 3];
 // Phone order (data-saving, locked since v1.2.7 — do not reorder).
 const KEY_ORDER = ['language', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
-// Desktop order (v1.6.5, basant 13 Dec 2026: "laptop ke according
-// best quality chaiye, data ke fikar nahi hai" — unlimited Jio plan).
-// Hindi first, dead hubcloud links demoted, then 1080p (laptop screen
-// is 1080p, so resolution before tier), quality tier, HdHub first,
-// bigger file first. No size class: a 25 GB Remux is no longer
-// punished for its size.
-const DESKTOP_KEY_ORDER = ['language', 'host', 'resolution', 'tier', 'source', 'size', 'seeders'];
+// Desktop order: the ORIGINAL data-saving sequence (v1.2.7–v1.6.4),
+// restored in v1.6.8. Basant tried quality-first for one afternoon
+// (v1.6.5, 13 Dec 2026 — bigger file first, 32 GB Remux on top) and
+// reversed it the same day: "purane wala order hi kar do vapis" +
+// "remux se farak thodi padega itna". So desktop is back to: Hindi
+// first, 1080p first, HdHub/PenguPlay before torrents, efficient
+// size class (1.5–5 GB) on top, oversized/tiny demoted, tier, then
+// smaller file first. The ONE v1.6.5 piece kept is 'host': dead
+// hubcloud links (400/404) stay demoted below every playable row —
+// that is a dead-link fix, not part of the order he rejected.
+const DESKTOP_KEY_ORDER = ['language', 'host', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
 const TV_KEY_ORDER = ['language', 'tier', 'resolution', 'source', 'size', 'seeders'];
 // Every rank key the comparator knows — a stored keyOrder may use any
 // subset (desktop has no sizeClass, phone/TV have no host).
@@ -55,9 +59,9 @@ const DEFAULT_PROFILES = {
     maxRes: 1080,
     keyOrder: [...DESKTOP_KEY_ORDER],
     resolutionOrder: [1080, 1080.1, 720, 480],
-    sizeClassOrder: null,
+    sizeClassOrder: [0, 1, 2, 3],
     tierOrder: [...TIER_NAMES],
-    sizeDirection: 'desc',
+    sizeDirection: 'asc',
   },
   phone: {
     label: 'Phone',
@@ -81,11 +85,14 @@ const DEFAULT_PROFILES = {
 
 function defaultProfiles() {
   return {
-    // v2 (v1.6.5): desktop went quality-first. A stored v1 doc still
-    // carries the old data-saving desktop keyOrder/sizeDirection —
-    // normalizeProfiles ignores those three fields from a v1 doc so
-    // the old order can never silently revert the new default.
-    version: 2,
+    // v2 (v1.6.5): desktop went quality-first; a stored v1 doc's
+    // desktop order fields were ignored so the old sequence could
+    // not revert it. v3 (v1.6.8): basant reversed quality-first the
+    // same day — desktop is back to the original data-saving order,
+    // so now a pre-v3 doc's desktop order fields (which may carry
+    // the quality-first sequence) are ignored instead. Either way
+    // the stored doc can never silently override his latest call.
+    version: 3,
     updatedAt: null,
     profiles: JSON.parse(JSON.stringify(DEFAULT_PROFILES)),
     custom: {},
@@ -137,17 +144,20 @@ function normalizeProfiles(stored) {
       // 2160p is TV-only: phone/desktop can never exceed 1080.
       if (id !== 'tv' && out.profiles[id].maxRes > 1080) out.profiles[id].maxRes = 1080;
     }
-    // v1.6.5 migration: a v1 doc's desktop order is the old
-    // data-saving sequence. Basant replaced it with quality-first,
-    // so the three fields that define that sequence come from the
-    // new default, not the stored doc. His other desktop choices
-    // (tier/resolution order, maxRes) and phone/TV are untouched.
-    // Once the dashboard saves again the doc is v2 and desktop
+    // Desktop order migration (v1.6.5 quality-first, reversed
+    // v1.6.8): a pre-v3 doc may carry EITHER the old data-saving
+    // desktop sequence (v1) or the short-lived quality-first one
+    // (v2). Basant's latest call is the original order, so the four
+    // fields that define the desktop sequence come from the current
+    // default, not the stored doc. His other desktop choices
+    // (resolution order, maxRes) and phone/TV are untouched. Once
+    // the dashboard saves again the doc is v3 and desktop
     // customization works as before.
-    if (!(typeof stored.version === 'number' && stored.version >= 2)) {
+    if (!(typeof stored.version === 'number' && stored.version >= 3)) {
       out.profiles.desktop.keyOrder = [...DEFAULT_PROFILES.desktop.keyOrder];
       out.profiles.desktop.sizeDirection = DEFAULT_PROFILES.desktop.sizeDirection;
       out.profiles.desktop.sizeClassOrder = DEFAULT_PROFILES.desktop.sizeClassOrder;
+      out.profiles.desktop.tierOrder = [...DEFAULT_PROFILES.desktop.tierOrder];
     }
   }
   if (stored.custom && typeof stored.custom === 'object') {

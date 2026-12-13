@@ -51,28 +51,29 @@ const synth = (filename, seeders, size, extraTitle = '') => ({
 const sizes = (list) => list.map((p) => (p.size ? `${p.size.value} ${p.size.unit}` : 'no-size'));
 
 // ---------------------------------------------------------------------------
-// 1. Dangal (real corpus rows): Remux tops under quality-first
+// 1. Dangal (real corpus rows): efficient BluRay tops, Remux demoted
 // ---------------------------------------------------------------------------
 console.log('=== 1. Dangal (real corpus, 4 rows) ===');
 const dangal = corpus.filter((f) => f.id.startsWith('dangal-torrentio'));
 const dan = processSourceStreams('torrentio', dangal.map((f) => f.raw));
 // v1.6.4: the 4.38 GB Hon3y and 7.64 GB SAMPA rows carry 4 seeders
 // each — the seeder floor drops them (a 4-seeder torrent shows
-// "0 seeds" in Nuvio, proven on RPO). v1.6.5: desktop quality-first
-// puts the 32.18 GB Remux on top (best tier, biggest file) and the
-// 2.7 GB BluRay second — size still drops nothing.
+// "0 seeds" in Nuvio, proven on RPO). v1.6.8: basant reverted the
+// v1.6.5 quality-first experiment ("purane wala order hi kar do
+// vapis") — the efficient 2.7 GB BluRay tops again and the 32.18 GB
+// Remux is oversized-class demoted, still present, never dropped.
 eq(dan.kept.length, 2, '2 clean rows kept (4-seeder rows dropped by the v1.6.4 floor, not by size)');
-eq(sizes(dan.kept).join(','), '32.18 GB,2.7 GB',
-  'order: Remux first, BluRay second (v1.6.5 quality-first)');
+eq(sizes(dan.kept).join(','), '2.7 GB,32.18 GB',
+  'order: efficient BluRay first, oversized Remux second (v1.6.8 purana revert)');
 eq(formatStream(dan.kept[0]).description,
-  'Quality: 1080p Remux\nAudio: Hindi + English + Russian\nSize: 32.18 GB',
-  'Dangal top is NOW the 32.18 GB Remux (v1.6.5: best quality first on laptop)');
-check(/Remux/.test(formatStream(dan.kept[0]).description), 'Remux on top');
-eq(formatStream(dan.kept[1]).description.split('\n')[0], 'Quality: 1080p BluRay',
-  'BluRay still present, ranked second (re-rank only, never dropped)');
+  'Quality: 1080p BluRay\nAudio: Hindi | DD\nSize: 2.7 GB',
+  'Dangal top is the efficient 2.7 GB BluRay Hindi (v1.6.8 purana order)');
+check(/BluRay/.test(formatStream(dan.kept[0]).description), 'BluRay on top');
+eq(formatStream(dan.kept[1]).description.split('\n')[0], 'Quality: 1080p Remux',
+  'Remux still present, ranked second (re-rank only, never dropped)');
 
 // ---------------------------------------------------------------------------
-// 2. Jailer 2 (real 145-row fixture): biggest Hindi 1080p WEB-DL tops
+// 2. Jailer 2 (real 145-row fixture): efficient Hindi 1080p WEB-DL tops
 // ---------------------------------------------------------------------------
 console.log('\n=== 2. Jailer 2 (real 145-row fixture) ===');
 const jaiRaw = load('jailer2-torrentio-20261118.json').streams;
@@ -81,26 +82,26 @@ const jaiMerge = mergeStreamResults([{ name: 'torrentio', streams: jai.kept, cam
 eq(jaiMerge.usedCam, false, 'no CAM fallback (clean streams exist)');
 eq(jaiMerge.parsed.length, 40, 'cap 40 kept');
 eq(formatStream(jaiMerge.parsed[0]).description,
-  'Quality: 1080p WEB-DL\nAudio: Hindi | DD+ 5.1\nSize: 13.13 GB',
-  'Jailer 2 top is NOW the 13.13 GB WEB-DL (v1.6.5 quality-first: no Hindi 1080p BluRay exists in the fixture, so the biggest Hindi 1080p WEB-DL tops)');
+  'Quality: 1080p WEB-DL\nAudio: Hindi + English\nSize: 2.36 GB',
+  'Jailer 2 top is the efficient 2.36 GB WEB-DL (v1.6.8 purana revert: efficient class first, 13.13 GB oversized demoted)');
 check(!/HDRip/.test(formatStream(jaiMerge.parsed[0]).description), 'no HDRip on top');
 eq(sizes(jaiMerge.parsed.slice(0, 5)).join(','),
-  '13.13 GB,9.06 GB,2.99 GB,2.99 GB,2.36 GB',
-  'top 5 are the Hindi 1080p WEB-DL rows, size descending (v1.6.5)');
+  '2.36 GB,2.99 GB,2.99 GB,2 GB,3.6 GB',
+  'top 5 are the efficient-class Hindi 1080p rows: WEB-DL size-asc, then WEBRip size-asc (v1.6.8)');
 eq(formatStream(jaiMerge.parsed[5]).description.split('\n')[0], 'Quality: 1080p WEBRip',
-  'the 10.33 GB WEBRip sits below every WEB-DL (tier before size, v1.6.5)');
+  'the 3.87 GB WEBRip follows the other efficient WEBRips (tier inside class, size asc, v1.6.8)');
 
 // ---------------------------------------------------------------------------
-// 3. 3 Idiots (real corpus rows): biggest BluRay tops
+// 3. 3 Idiots (real corpus rows): efficient BluRay tops
 // ---------------------------------------------------------------------------
 console.log('\n=== 3. 3 Idiots (real corpus, 4 rows) ===');
 const idiots = corpus.filter((f) => f.id.startsWith('3idiots-torrentio'));
 const idi = processSourceStreams('torrentio', idiots.map((f) => f.raw));
-eq(sizes(idi.kept).join(','), '15.02 GB,4.17 GB,2.51 GB,2.49 GB',
-  'order: BluRay rows size-descending (tier 1), then the 2.49 GB BDRip (tier 3) last (v1.6.5)');
+eq(sizes(idi.kept).join(','), '2.51 GB,4.17 GB,2.49 GB,15.02 GB',
+  'order: efficient BluRay rows size-ascending, then the efficient 2.49 GB BDRip, oversized 15.02 GB BluRay last (v1.6.8 purana revert)');
 eq(formatStream(idi.kept[0]).description,
-  'Quality: 1080p BluRay\nAudio: Hindi | DTS-HD MA 7.1\nSize: 15.02 GB',
-  '3 Idiots top is NOW the 15.02 GB BluRay (v1.6.5 quality-first: biggest BluRay first)');
+  'Quality: 1080p BluRay\nAudio: Hindi | AAC\nSize: 2.51 GB',
+  '3 Idiots top is the efficient 2.51 GB BluRay (v1.6.8 purana order)');
 
 // ---------------------------------------------------------------------------
 // 4. Remux-only title: the Remux still shows (never dropped for size)
@@ -214,10 +215,10 @@ const pushpa = processSourceStreams('torrentio', [
 eq(formatStream(pushpa.kept[0]).description,
   'Quality: 1080p WEB-DL\nAudio: Hindi\nSize: 2.4 GB',
   'WEB-DL 2.4 GB tops the WEBRips (tier first, size second)');
-eq(formatStream(pushpa.kept[1]).description.split('\n')[2], 'Size: 2.57 GB',
-  'the 2.57 GB WEBRip is #2 (v1.6.5: size desc inside the tier)');
-eq(formatStream(pushpa.kept[2]).description.split('\n')[2], 'Size: 2 GB',
-  'the 2 GB WEBRip is #3, not dropped');
+eq(formatStream(pushpa.kept[1]).description.split('\n')[2], 'Size: 2 GB',
+  'the 2 GB WEBRip is #2 (v1.6.8 purana revert: size asc inside the tier)');
+eq(formatStream(pushpa.kept[2]).description.split('\n')[2], 'Size: 2.57 GB',
+  'the 2.57 GB WEBRip is #3, not dropped');
 const bluVsWeb = processSourceStreams('torrentio', [
   synth('Movie.2026.1080p.WEB-DL.x264.mkv', 10, '2.4 GB'),
   synth('Movie.2026.1080p.BluRay.x264.mkv', 5, '2.01 GB'),

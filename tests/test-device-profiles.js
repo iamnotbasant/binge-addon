@@ -86,9 +86,9 @@ runWithRequest({ headers: {} }, 'custom:my-mix', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Desktop comparator (quality-first since v1.6.5) == compareParsed
+// 2. Desktop comparator (purana order, reverted v1.6.8) == compareParsed
 // ---------------------------------------------------------------------------
-console.log('\n=== 2. Desktop quality-first == compareParsed ===');
+console.log('\n=== 2. Desktop purana order == compareParsed ===');
 const mixed = [
   synth('Dangal.2016.1080p.BluRay.x264', 40, '32.18 GB'),
   synth('Dangal.2016.1080p.BluRay.x264', 19, '2.01 GB'),
@@ -104,12 +104,12 @@ const viaNew = processSourceStreams('torrentio', mixed.map((r) => ({ ...r })), {
 eq(desc(viaNew.kept).join(' | '), desc(viaOld.kept).join(' | '),
   'desktop profile sort == compareParsed sort on the same mixed list');
 eq(desc(viaNew.kept).join(' | '),
-  '1080p BluRay | 1080p BluRay | 1080p WEB-DL | 1080p WEBRip | 1080p HDRip | 1080p | 720p BluRay | 720p HDRip',
-  'desktop order (v1.6.5): 1080p first, tier inside, size desc inside tier, 720p last');
+  '1080p BluRay | 1080p WEBRip | 1080p HDRip | 1080p | 1080p WEB-DL | 1080p BluRay | 720p BluRay | 720p HDRip',
+  'desktop order (v1.6.8 purana revert): 1080p first, efficient size class inside, tier inside class, oversized 32.18 GB demoted, 720p last');
 eq(desc(viaNew.kept)[0], '1080p BluRay', 'desktop top is a BluRay');
-eq(formatStream(viaNew.kept[0]).description.split('\n')[2], 'Size: 32.18 GB',
-  'desktop top is the 32.18 GB BluRay (v1.6.5 quality-first: biggest best-tier file first)');
-eq(desc(viaNew.kept)[5], '1080p', 'the no-tier 1080p row sits below every tiered 1080p (index 5)');
+eq(formatStream(viaNew.kept[0]).description.split('\n')[2], 'Size: 2.01 GB',
+  'desktop top is the efficient 2.01 GB BluRay (v1.6.8 purana order: efficient class first, oversized demoted)');
+eq(desc(viaNew.kept)[3], '1080p', 'the no-tier 1080p row sits below the tiered efficient-class rows (index 3)');
 eq(desc(viaNew.kept)[viaNew.kept.length - 1], '720p HDRip', 'desktop last is a 720p row (resolution key: all 1080p first)');
 check(viaNew.kept.every((p) => p.resolution !== 2160), 'desktop keeps zero 2160p');
 
@@ -197,8 +197,8 @@ const bad = normalizeProfiles({
 eq(bad.profiles.desktop.tierOrder.join(','), DEFAULT_PROFILES.desktop.tierOrder.join(','),
   'bad tierOrder (missing entries) falls back to the default');
 eq(bad.profiles.desktop.maxRes, 1080, 'desktop maxRes clamped to 1080 (2160p is TV-only)');
-eq(bad.profiles.desktop.sizeDirection, 'desc',
-  'bad sizeDirection falls back to the desktop default (desc since v1.6.5)');
+eq(bad.profiles.desktop.sizeDirection, 'asc',
+  'bad sizeDirection falls back to the desktop default (asc since the v1.6.8 purana revert)');
 eq(bad.profiles.phone.resolutionOrder.join(','), '720,1080',
   'phone resolutionOrder deduped + invalid entries dropped (720 first kept)');
 eq(bad.profiles.phone.sizeClassOrder.join(','), '3,2,1,0', 'phone sizeClassOrder reorder is kept');

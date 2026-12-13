@@ -1,35 +1,42 @@
-// Binge Addon — v1.6.5 laptop quality-first (basant, 13 Dec 2026).
+// Binge Addon — v1.6.5 laptop quality-first, REVERTED in v1.6.8
+// (basant, 13 Dec 2026).
 //
-// Basant: "laptop ke according best quality chaiye and data ke fikar
-// nhi hai" (unlimited Jio plan). The desktop profile flips from the
-// data-saving order (size class 1.5–5 GB first, 12 GB+ demoted,
-// smaller file first) to quality-first:
-//   language > host > resolution > tier > source > size desc > seeders
-// Hindi still first; 1080p cap stays (laptop screen is 1080p, so
-// resolution ranks before tier); size classes off; bigger file first.
-// 'host' is new: HdHub's hubcloud copies answer 400/404 (dead on
-// Bigg Boss S20E76 + Dhindora S02E05, tested live 21 Nov 2026), and
-// under quality-first their big sizes would float them to #1 — so
-// hubcloud rows demote below every playable row (kept, never
-// dropped). Phone and TV profiles are UNCHANGED.
+// History: basant asked for best quality on the laptop ("laptop ke
+// according best quality chaiye and data ke fikar nhi hai", unlimited
+// Jio plan), so v1.6.5 flipped the desktop profile to quality-first
+// (language > host > resolution > tier > source > size desc, size
+// classes off, bigger file first — a 32.18 GB Remux topped Dangal).
+// He tried it for one afternoon and reversed it the same day:
+// "remulx se farak todi padega itna" … "purane wala order hi kar do
+// vapis". v1.6.8 restores the ORIGINAL data-saving desktop order:
+//   language > host > resolution > source > sizeClass > tier >
+//   size asc > seeders
+// (efficient 1.5–5 GB class first, 12 GB+ oversized demoted, smaller
+// file first, Hindi first, 1080p first). The ONLY v1.6.5 piece kept
+// is 'host' demotion: HdHub's hubcloud copies answer 400/404 (dead
+// on Bigg Boss S20E76 + Dhindora S02E05, tested live 21 Nov 2026),
+// so hubcloud rows sit below every playable row (kept, never
+// dropped) — that fix is independent of the sort experiment. Phone
+// and TV profiles were never changed by either version.
 //
-// A stored profiles doc from before v1.6.5 (version 1) still carries
-// the old desktop order; normalizeProfiles ignores its desktop
-// keyOrder/sizeDirection/sizeClassOrder so the old sequence can
-// never silently revert the new default when Blob unblocks.
+// Profiles doc is now version 3: a stored pre-v3 doc (v1 data-saving
+// or v2 quality-first) has its desktop order fields forced to the
+// purana defaults by normalizeProfiles, so neither old sequence can
+// silently revert the revert when Blob unblocks.
 //
 // Covers:
-// (0) manifest — version 1.6.5, 18 catalogs, id unchanged;
-// (1) profile defaults — desktop quality-first, phone/TV unchanged;
-// (2) desktop quality-first units — tier/size-desc order, Hindi
-//     first, resolution before tier, 2160p dropped, hubcloud
-//     demotion, HdHub above torrent at same tier/resolution;
+// (0) manifest — version 1.6.8, 18 catalogs, id unchanged;
+// (1) profile defaults — desktop purana order restored, phone/TV
+//     unchanged;
+// (2) desktop purana units — efficient class tops, oversized
+//     demoted, size asc, Hindi first, resolution before size class,
+//     2160p dropped, hubcloud demotion kept, HdHub above torrent;
 // (3) phone regression — 720p first, efficient file tops, size asc;
-// (4) normalizeProfiles migration — v1 doc desktop forced to new
-//     defaults (custom tierOrder survives, phone untouched), v2 doc
-//     custom desktop order preserved;
-// (5) DPS-style end-to-end — pixeldrain #1, torrents size-desc,
-//     hubcloud rows last despite being the biggest files.
+// (4) normalizeProfiles migration — pre-v3 docs forced to purana
+//     defaults (phone untouched), v3 doc custom desktop order
+//     preserved;
+// (5) DPS-style end-to-end — pixeldrain #1, torrents size-asc,
+//     hubcloud rows last.
 // Run: node tests/test-v165.js (exit 0 = all pass)
 'use strict';
 
@@ -83,17 +90,18 @@ const sizes = (list) => list.map((p) => p.size && p.size.value);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.6.7', 'manifest version 1.6.7');
+eq(MANIFEST.version, '1.6.8', 'manifest version 1.6.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
 // --- (1) profile defaults ---
 console.log('(1) profile defaults');
-eqArr(DEFAULT_PROFILES.desktop.keyOrder, ['language', 'host', 'resolution', 'tier', 'source', 'size', 'seeders'],
-  'desktop keyOrder is quality-first');
+eqArr(DEFAULT_PROFILES.desktop.keyOrder,
+  ['language', 'host', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
+  'desktop keyOrder is the purana order + host demotion (v1.6.8 revert)');
 eqArr(DESKTOP_KEY_ORDER, DEFAULT_PROFILES.desktop.keyOrder, 'DESKTOP_KEY_ORDER matches desktop default');
-eq(DEFAULT_PROFILES.desktop.sizeDirection, 'desc', 'desktop size desc (bigger first)');
-eq(DEFAULT_PROFILES.desktop.sizeClassOrder, null, 'desktop size classes off');
+eq(DEFAULT_PROFILES.desktop.sizeDirection, 'asc', 'desktop size asc restored (smaller first)');
+eqArr(DEFAULT_PROFILES.desktop.sizeClassOrder, [0, 1, 2, 3], 'desktop size classes back on');
 eq(DEFAULT_PROFILES.desktop.maxRes, 1080, 'desktop cap stays 1080p');
 eqArr(DEFAULT_PROFILES.phone.keyOrder, KEY_ORDER, 'phone keyOrder unchanged');
 eqArr(KEY_ORDER, ['language', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
@@ -105,32 +113,33 @@ eqArr(DEFAULT_PROFILES.tv.keyOrder, TV_KEY_ORDER, 'TV keyOrder unchanged');
 eq(DEFAULT_PROFILES.tv.maxRes, 2160, 'TV 4K cap unchanged');
 eq(DEFAULT_PROFILES.tv.sizeDirection, 'desc', 'TV size desc unchanged');
 
-// --- (2) desktop quality-first units ---
-console.log('(2) desktop quality-first units');
+// --- (2) desktop purana units ---
+console.log('(2) desktop purana-order units (v1.6.8 revert)');
 {
-  // Tier before size: big BluRay beats small WEB-DL (old order had
-  // the 1.8 GB WEB-DL in the efficient class on top).
+  // Efficient class tops again: 1.8 GB WEB-DL (class 0) beats 6 GB
+  // BluRay (class 1) — the exact pair quality-first flipped.
   const out = mergedOrder([['torrentio', [
     mkT({ tier: 'WEB-DL', sizeGb: '1.80', tag: 'SMALLWEB' }),
     mkT({ tier: 'BluRay', sizeGb: '6.00', tag: 'BIGBR' }),
   ]]], desk);
-  eqArr(sizes(out), [6, 1.8], 'desktop: 6 GB BluRay beats 1.8 GB WEB-DL');
+  eqArr(sizes(out), [1.8, 6], 'desktop: efficient 1.8 GB WEB-DL beats 6 GB BluRay (purana order)');
 }
 {
-  // Oversized no longer demoted: 25 GB Remux beats 5 GB BluRay.
+  // Oversized demoted again: 5 GB BluRay (class 0) beats 25 GB
+  // Remux (class 2).
   const out = mergedOrder([['torrentio', [
     mkT({ tier: 'BluRay', sizeGb: '5.00', tag: 'BR5' }),
     mkT({ tier: 'BluRay REMUX', sizeGb: '25.00', tag: 'REMUX25' }),
   ]]], desk);
-  eqArr(sizes(out), [25, 5], 'desktop: 25 GB Remux beats 5 GB BluRay (no oversized demotion)');
+  eqArr(sizes(out), [5, 25], 'desktop: 5 GB BluRay beats 25 GB Remux (oversized demoted)');
 }
 {
-  // Size desc inside a tier.
+  // Size asc inside a tier/class.
   const out = mergedOrder([['torrentio', [
-    mkT({ tier: 'BluRay', sizeGb: '2.20', tag: 'BR22' }),
     mkT({ tier: 'BluRay', sizeGb: '5.60', tag: 'BR56' }),
+    mkT({ tier: 'BluRay', sizeGb: '2.20', tag: 'BR22' }),
   ]]], desk);
-  eqArr(sizes(out), [5.6, 2.2], 'desktop: bigger BluRay first within tier');
+  eqArr(sizes(out), [2.2, 5.6], 'desktop: smaller BluRay first within tier');
 }
 {
   // Language still first: Hindi WEB-DL beats English BluRay.
@@ -141,8 +150,8 @@ console.log('(2) desktop quality-first units');
   eqArr(sizes(out), [2, 6], 'desktop: Hindi WEB-DL beats English BluRay (language first)');
 }
 {
-  // Resolution before tier: 1080p WEB-DL beats 720p BluRay (laptop
-  // screen is 1080p).
+  // Resolution before size class: 1080p WEB-DL beats 720p BluRay
+  // (laptop screen is 1080p).
   const out = mergedOrder([['torrentio', [
     mkT({ tier: 'BluRay', res: 720, sizeGb: '1.40', tag: 'BR720' }),
     mkT({ tier: 'WEB-DL', res: 1080, sizeGb: '2.00', tag: 'WEB1080' }),
@@ -159,8 +168,9 @@ console.log('(2) desktop quality-first units');
   eq(r.dropped.over1080, 1, 'desktop: drop counted as over1080');
 }
 {
-  // Hubcloud demotion: dead hubcloud BluRay 24 GB below pixeldrain
-  // BluRay 5.6 GB AND below a torrent WEB-DL 2 GB (host before tier).
+  // Hubcloud demotion KEPT from v1.6.5: dead hubcloud BluRay 24 GB
+  // below pixeldrain BluRay 5.6 GB AND below a torrent WEB-DL 2 GB
+  // (host before source/size class).
   const out = mergedOrder([
     ['hdhub', [
       mkH({ host: 'HubCloud', sizeGb: '24.00', url: 'https://gpdl.hubcloud.mov/file/dead1', tag: 'HC24' }),
@@ -172,7 +182,7 @@ console.log('(2) desktop quality-first units');
   check((out[2].raw.url || '').includes('hubcloud'), 'desktop: last row is the hubcloud link (kept, not dropped)');
 }
 {
-  // HdHub still above torrent at same tier/resolution (source key).
+  // HdHub still above torrent (source before size class/size).
   const out = mergedOrder([
     ['torrentio', [mkT({ tier: 'BluRay', sizeGb: '6.00', tag: 'TORBR' })]],
     ['hdhub', [mkH({ host: 'PixelDrain', sizeGb: '5.60', url: 'https://pixeldrain.dev/api/file/live2?download', tag: 'PDBR' })]],
@@ -224,18 +234,44 @@ console.log('(4) normalizeProfiles migration');
   };
   const out = normalizeProfiles(v1);
   eqArr(out.profiles.desktop.keyOrder, DESKTOP_KEY_ORDER,
-    'v1 doc: desktop keyOrder forced to quality-first default');
-  eq(out.profiles.desktop.sizeDirection, 'desc', 'v1 doc: desktop sizeDirection forced to desc');
-  eq(out.profiles.desktop.sizeClassOrder, null, 'v1 doc: desktop size classes forced off');
-  eqArr(out.profiles.desktop.tierOrder, customTiers, 'v1 doc: custom desktop tierOrder survives');
+    'v1 doc: desktop keyOrder forced to purana default (with host)');
+  eq(out.profiles.desktop.sizeDirection, 'asc', 'v1 doc: desktop sizeDirection forced to asc');
+  eqArr(out.profiles.desktop.sizeClassOrder, [0, 1, 2, 3], 'v1 doc: desktop size classes forced on');
+  eqArr(out.profiles.desktop.tierOrder, DEFAULT_PROFILES.desktop.tierOrder,
+    'v1 doc: desktop tierOrder forced to default (pre-v3 gate)');
   eqArr(out.profiles.phone.keyOrder, KEY_ORDER, 'v1 doc: phone keyOrder untouched');
   eq(out.profiles.phone.sizeDirection, 'asc', 'v1 doc: phone sizeDirection untouched');
   eqArr(out.profiles.phone.sizeClassOrder, [0, 1, 2, 3], 'v1 doc: phone size classes untouched');
 }
 {
-  const customOrder = ['language', 'tier', 'resolution', 'source', 'size', 'seeders'];
+  // A v2 doc carries the v1.6.5 quality-first desktop order — the
+  // v1.6.8 gate forces it back to purana defaults.
   const v2 = {
     version: 2,
+    profiles: {
+      desktop: {
+        label: 'Desktop / Laptop', maxRes: 1080,
+        keyOrder: ['language', 'host', 'resolution', 'tier', 'source', 'size', 'seeders'],
+        resolutionOrder: [1080, 1080.1, 720, 480],
+        sizeClassOrder: null,
+        tierOrder: [...DEFAULT_PROFILES.desktop.tierOrder],
+        sizeDirection: 'desc',
+      },
+    },
+    custom: {},
+  };
+  const out = normalizeProfiles(v2);
+  eqArr(out.profiles.desktop.keyOrder, DESKTOP_KEY_ORDER,
+    'v2 doc: quality-first keyOrder forced back to purana default');
+  eq(out.profiles.desktop.sizeDirection, 'asc', 'v2 doc: sizeDirection forced back to asc');
+  eqArr(out.profiles.desktop.sizeClassOrder, [0, 1, 2, 3],
+    'v2 doc: size classes forced back on');
+}
+{
+  // A v3 doc is current: custom desktop order is preserved.
+  const customOrder = ['language', 'tier', 'resolution', 'source', 'size', 'seeders'];
+  const v3 = {
+    version: 3,
     profiles: {
       desktop: {
         label: 'Desktop / Laptop', maxRes: 1080,
@@ -243,14 +279,14 @@ console.log('(4) normalizeProfiles migration');
         resolutionOrder: [1080, 1080.1, 720, 480],
         sizeClassOrder: null,
         tierOrder: [...DEFAULT_PROFILES.desktop.tierOrder],
-        sizeDirection: 'asc',
+        sizeDirection: 'desc',
       },
     },
     custom: {},
   };
-  const out = normalizeProfiles(v2);
-  eqArr(out.profiles.desktop.keyOrder, customOrder, 'v2 doc: custom desktop keyOrder preserved');
-  eq(out.profiles.desktop.sizeDirection, 'asc', 'v2 doc: custom desktop sizeDirection preserved');
+  const out = normalizeProfiles(v3);
+  eqArr(out.profiles.desktop.keyOrder, customOrder, 'v3 doc: custom desktop keyOrder preserved');
+  eq(out.profiles.desktop.sizeDirection, 'desc', 'v3 doc: custom desktop sizeDirection preserved');
 }
 
 // --- (5) DPS-style end-to-end ---
@@ -269,8 +305,8 @@ console.log('(5) DPS-style end-to-end (desktop)');
       mkT({ sizeGb: '2.56', seeders: 30, ...eng, tag: 'DPST3' }),
     ]],
   ], desk);
-  eqArr(sizes(out), [5.62, 3.32, 2.56, 2.04, 23.95, 17.38],
-    'DPS desktop: pixeldrain #1, torrents size-desc, hubcloud last (23.95 before 17.38)');
+  eqArr(sizes(out), [5.62, 2.04, 2.56, 3.32, 17.38, 23.95],
+    'DPS desktop: pixeldrain #1 (source first), torrents size-asc, hubcloud last size-asc (purana order)');
   check((out[0].raw.url || '').includes('pixeldrain'), 'DPS desktop #1 is the pixeldrain direct link');
 }
 

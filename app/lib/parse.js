@@ -791,18 +791,18 @@ function sourceRank(source) {
   return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 4;
 }
 
-// Host rank (v1.6.5, desktop quality-first): HdHub serves one file
+// Host rank (v1.6.5, kept in v1.6.8): HdHub serves one file
 // from several hosts, and its hubcloud copies (pixel./gpdl.
 // hubcloud.mov) answer 400/404 — dead on both episodes tested live
 // (Bigg Boss S20E76, Dhindora S02E05, 21 Nov 2026). The merge already
 // collapses same-file copies to the pixeldrain one; a hubcloud row
-// that survives has NO working copy, so under quality-first its big
-// size would float it to #1 and autoplay would waste its first try
-// on a dead link. Desktop therefore demotes hubcloud rows below
-// every playable row (right after Hindi-first). They stay in the
-// list — demoted, never dropped: if hubcloud ever revives, the rows
-// are still reachable, and a title with ONLY hubcloud rows still
-// shows them. Torrents and other hosts rank 0.
+// that survives has NO working copy, so it must never sit above a
+// playable row and waste autoplay's first try on a dead link.
+// Desktop therefore demotes hubcloud rows below every playable row
+// (right after Hindi-first). They stay in the list — demoted, never
+// dropped: if hubcloud ever revives, the rows are still reachable,
+// and a title with ONLY hubcloud rows still shows them. Torrents
+// and other hosts rank 0.
 function hostRank(p) {
   const u = (p && p.raw && p.raw.url) || '';
   return /\/\/[^/]*hubcloud/i.test(u) ? 1 : 0;
@@ -964,17 +964,17 @@ function qualityTier(visual) {
 
 // v1.2.7: data-driven comparator. A profile cfg (see
 // lib/profiles.js) drives the whole rank:
-//   keyOrder: which keys, in which order (desktop v1.6.5:
-//   language > host > resolution > tier > source > size > seeders,
-//   quality-first; phone: language > resolution > source >
-//   sizeClass > tier > size > seeders, data-saving; TV:
-//   language > tier > resolution > source > size > seeders).
+//   keyOrder: which keys, in which order (desktop: language > host >
+//   resolution > source > sizeClass > tier > size > seeders — the
+//   original data-saving order, restored v1.6.8; phone: same minus
+//   host, 720p first; TV: language > tier > resolution > source >
+//   size > seeders).
 //   resolutionOrder: resolutions best-first; a resolution NOT in the
 //   list ranks last (the filter drops it first when the profile
-//   disables it). sizeClassOrder: null = size classes off
-//   (desktop/TV). tierOrder: quality tiers best-first; 'none' = no
-//   source tag. sizeDirection: 'asc' (smaller first — data saving,
-//   phone) or 'desc' (bigger first — desktop/TV, better quality).
+//   disables it). sizeClassOrder: null = size classes off (TV).
+//   tierOrder: quality tiers best-first; 'none' = no source tag.
+//   sizeDirection: 'asc' (smaller first — data saving,
+//   desktop/phone) or 'desc' (bigger first — TV, better quality).
 function tierRank(visual, tierOrder) {
   let best = tierOrder.length; // unknown tag ranks after every listed tier
   for (const t of visual) {
@@ -1051,10 +1051,11 @@ function compareCamWithProfile(a, b, cfg) {
   return compareWithProfile(a, b, cfg);
 }
 
-// compareParsed delegates to the desktop default cfg (quality-first
-// since v1.6.5; it reproduced v1.2.4 exactly until then). Callers
-// that know the device pass explicit profile comparators instead
-// (see mergeStreamResults); this is the desktop fallback.
+// compareParsed delegates to the desktop default cfg (the original
+// data-saving order, restored v1.6.8 after the v1.6.5 quality-first
+// trial; plus host demotion). Callers that know the device pass
+// explicit profile comparators instead (see mergeStreamResults);
+// this is the desktop fallback.
 const { DEFAULT_PROFILES } = require('./profiles');
 
 function compareParsed(a, b) {

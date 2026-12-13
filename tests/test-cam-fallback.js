@@ -90,8 +90,8 @@ check(!jaiOut.some((o) => /CAM/.test(`${o.name}\n${o.description}`)),
 check(!jaiOut.some((o) => /Note: CAM print/.test(o.description)), 'no CAM Note line in clean output');
 eq(jaiOut[0].name, 'Jailer 2 (2026)', 'first clean stream name (title + year)');
 eq(jaiOut[0].description,
-  'Quality: 1080p WEB-DL\nAudio: Hindi | DD+ 5.1\nSize: 13.13 GB\nStream 1 · Torrentio',
-  'first clean stream description (locked Telegram format v1.1.3, restored v1.2.1 — v1.6.5 desktop quality-first: biggest Hindi 1080p WEB-DL tops; v1.6.6 adds the Stream line via .map index)');
+  'Quality: 1080p WEB-DL\nAudio: Hindi + English\nSize: 2.36 GB\nStream 1 · Torrentio',
+  'first clean stream description (locked Telegram format v1.1.3, restored v1.2.1 — v1.6.8 purana order reverted: efficient-class Hindi 1080p WEB-DL tops, 13.13 GB oversized demoted; v1.6.6 adds the Stream line via .map index)');
 
 // ---------------------------------------------------------------------------
 // 4. Clean-only title: Dangal corpus rows — unchanged behaviour
