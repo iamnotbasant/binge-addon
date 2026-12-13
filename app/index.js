@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.6.5';
+const VERSION = '1.6.6';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -98,11 +98,10 @@ builder.defineStreamHandler(async ({ type, id }) => {
     compareCam: (a, b) => compareCamWithProfile(a, b, prof),
   });
   // v1.2.1: the display format is the locked v1.1.3 Telegram shape
-  // again (name line + Quality/Audio/Size) — formatStream takes no
-  // options and reads no User-Agent, so the same text goes to every
-  // client (Windows, Android, none). The v1.1.8 UA middleware is gone;
-  // the v1.2.7 middleware only detects the device profile.
-  const streams = parsed.map(formatStream);
+  // (name line + Quality/Audio/Size), plus the v1.6.6 last line
+  // "Stream N · Source" — the index is the row's position in the
+  // final merged list, so numbering always matches what basant sees.
+  const streams = parsed.map((p, i) => formatStream(p, i));
   console.log(`[binge-addon] stream ${type}/${id} profile=${profileId}: returning ${streams.length} ${usedCam ? 'CAM fallback' : 'clean'} streams`);
   return { streams };
 });

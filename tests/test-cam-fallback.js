@@ -69,8 +69,8 @@ check(ramOut.every((o) => !/Note:/.test(o.description)), 'no Note line in any CA
 check(ramOut.every((o) => !/CAM/.test(o.name)), 'CAM never leaks into the name');
 eq(ramOut[0].name, 'Ramayana (2026)', 'first CAM stream name (title + year)');
 eq(ramOut[0].description,
-  'Quality: 1080p CAM TeleCine\nSize: 6.38 GB',
-  'first CAM stream description (exact, reverted Telegram format)');
+  'Quality: 1080p CAM TeleCine\nSize: 6.38 GB\nStream 1 · Torrentio',
+  'first CAM stream description (exact, reverted Telegram format + v1.6.6 Stream line — .map(formatStream) passes the index, production path)');
 
 // ---------------------------------------------------------------------------
 // 3. Mixed title: REAL Jailer 2 rows — CAM must stay hidden
@@ -90,8 +90,8 @@ check(!jaiOut.some((o) => /CAM/.test(`${o.name}\n${o.description}`)),
 check(!jaiOut.some((o) => /Note: CAM print/.test(o.description)), 'no CAM Note line in clean output');
 eq(jaiOut[0].name, 'Jailer 2 (2026)', 'first clean stream name (title + year)');
 eq(jaiOut[0].description,
-  'Quality: 1080p WEB-DL\nAudio: Hindi | DD+ 5.1\nSize: 13.13 GB',
-  'first clean stream description (locked Telegram format v1.1.3, restored v1.2.1 — v1.6.5 desktop quality-first: biggest Hindi 1080p WEB-DL tops, format itself unchanged)');
+  'Quality: 1080p WEB-DL\nAudio: Hindi | DD+ 5.1\nSize: 13.13 GB\nStream 1 · Torrentio',
+  'first clean stream description (locked Telegram format v1.1.3, restored v1.2.1 — v1.6.5 desktop quality-first: biggest Hindi 1080p WEB-DL tops; v1.6.6 adds the Stream line via .map index)');
 
 // ---------------------------------------------------------------------------
 // 4. Clean-only title: Dangal corpus rows — unchanged behaviour

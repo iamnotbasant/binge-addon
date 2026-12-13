@@ -1035,8 +1035,14 @@ function resLabel(res) {
 //   Quality: 1080p HDRip                       (resolution + source + HDR)
 //   Audio:   Hindi + English | DD+ 5.1         (languages | codec + channels)
 //   Size:    1.57 GB                           (size once)
+//   Stream:  1 · HdHub                         (v1.6.6, basant 13 Dec 2026:
+//                                               position in the final list +
+//                                               which source gave the stream)
 // Each signal appears exactly once, in its own labeled line; a line is
 // omitted entirely when its signal is genuinely missing — never invented.
+// The Stream line appears only when the caller passes the row's index in
+// the final merged list (production path); unit callers without an index
+// get the pre-v1.6.6 shape.
 // Dropped from display by design (see the before/after table in
 // tests/test-stream-format.js): video encode (HEVC/x264 — the badge pack
 // already dropped the encoder group in v1.0.6 for the same reason),
@@ -1044,7 +1050,8 @@ function resLabel(res) {
 // example shows "DD+ 5.1" for a stream that also carries AAC),
 // release groups, bitrates (192Kbps), ESub/ORG/HQ/TRUE/LiNE/HC junk,
 // the filename's rounded size (the 💾 size is authoritative).
-function formatStream(p) {
+const SOURCE_LABEL = { hdhub: 'HdHub', torrentio: 'Torrentio', comet: 'Comet' };
+function formatStream(p, index) {
   const s = p.raw;
   const res = resLabel(p.resolution);
   const name = extractDisplayName(p.displayTitle) || p.displayTitle || 'Binge Addon';
@@ -1087,6 +1094,10 @@ function formatStream(p) {
   if (qualityBits.length) lines.push(`Quality: ${qualityBits.join(' ')}`);
   if (audioPart) lines.push(`Audio: ${audioPart}`);
   if (p.size) lines.push(`Size: ${p.size.value} ${p.size.unit}`);
+  // v1.6.6: position + source as the last line ("Stream 1 · HdHub").
+  if (typeof index === 'number' && index >= 0) {
+    lines.push(`Stream ${index + 1} · ${SOURCE_LABEL[p.source] || p.source || 'Binge Addon'}`);
+  }
 
   const hints = {};
   if (s.behaviorHints) {
