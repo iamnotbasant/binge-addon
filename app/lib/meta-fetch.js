@@ -45,7 +45,9 @@ async function findTmdbId(imdbId, type, key, fetchFn) {
 // overview + air date from TMDB season details (see below).
 async function fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn) {
   const base = type === 'movie' ? 'movie' : 'tv';
-  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,images`;
+  // include_image_language (v1.6.9): without it TMDB may not return
+  // Hindi logos at all; pickLogo wants English > Hindi > any.
+  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,images&include_image_language=en,hi,null`;
   const res = await fetchFn(url);
   if (!res.ok) return null;
   const d = await res.json();

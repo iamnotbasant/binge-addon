@@ -2,7 +2,9 @@
 // Pure function (no key, no network) so tests can run it offline.
 //
 // v1.1.6 fixes (basant's Ramayana detail-page report, 19 Nov 2026):
-//  - `logo`: TMDB images.logos — English logo preferred, w500. The
+//  - `logo`: TMDB images.logos — English logo preferred, then Hindi,
+//    then any (v1.6.9; before that a title with no English logo
+//    could show a Telugu title card), w500. The
 //    official Stremio meta doc (stremio-addon-sdk 1.6.10,
 //    docs/api/responses/meta.md) defines `logo` as an optional PNG URL
 //    shown on the detail page. No logo on TMDB -> field omitted, never
@@ -22,11 +24,17 @@
 
 const TMDB_IMG = 'https://image.tmdb.org/t/p';
 
-// English logo first, else the first logo TMDB has. No logos -> undefined.
+// Logo language priority (v1.6.9, basant 13 Dec 2026 — a Suriya
+// film's detail page showed a Telugu title card): English first,
+// then Hindi, then whatever TMDB has. Before this it was English
+// else logos[0], and TMDB's first logo for that title was Telugu.
+// No logos -> undefined, never invented.
 function pickLogo(images) {
   const logos = ((images && images.logos) || []).filter((l) => l && l.file_path);
   if (!logos.length) return undefined;
-  const pick = logos.find((l) => l.iso_639_1 === 'en') || logos[0];
+  const pick = logos.find((l) => l.iso_639_1 === 'en')
+    || logos.find((l) => l.iso_639_1 === 'hi')
+    || logos[0];
   return `${TMDB_IMG}/w500${pick.file_path}`;
 }
 
