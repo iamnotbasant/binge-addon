@@ -1,5 +1,7 @@
 // Binge Addon — stream fan-out (design §7.1).
-// v1 sources: Torrentio + Comet + HdHub. MediaFusion DROPPED (see DEPLOY.md).
+// Sources: Torrentio + Comet + HdHub + PenguPlay (v1.6.7, only when
+// PENGUPLAY_URL is set — basant's personal account URL, env-only,
+// never in the repo). MediaFusion DROPPED (see DEPLOY.md).
 // Per-source timeout 3.5 s, hard overall deadline ~7 s returning partials.
 // A failing source never fails the whole response; outcomes are logged
 // server-side (source, status, count, latency).
@@ -22,6 +24,17 @@ const SOURCES = [
   { name: 'comet', base: 'https://comet.elfhosted.com' },
   { name: 'hdhub', base: `https://hdhub.thevolecitor.qzz.io/${HDHUB_CONFIG}` },
 ];
+
+// PenguPlay's base carries basant's personal auth token, so it comes
+// from the environment (Vercel env var PENGUPLAY_URL, set to his
+// manifest URL) and is read per request — rotating it needs no
+// deploy, and the public repo never contains it. Unset = source off.
+function allSources() {
+  const raw = (process.env.PENGUPLAY_URL || '').trim();
+  if (!raw) return SOURCES;
+  const base = raw.replace(/\/manifest\.json$/, '').replace(/\/$/, '');
+  return [...SOURCES, { name: 'penguplay', base }];
+}
 
 // In-memory circuit breaker (per instance; Vercel instances are short-lived,
 // so this only protects a hot instance from burning 3.5 s per request).
@@ -111,8 +124,9 @@ async function fetchAllStreams(type, id, opts = {}) {
   // through to processSourceStreams for the profile sort.
   const disabled = new Set(disabledSources());
   for (const n of (opts.disabled || [])) disabled.add(n);
-  const active = SOURCES.filter((s) => !disabled.has(s.name) && !isBlocked(s.name));
-  for (const s of SOURCES) {
+  const sources = allSources();
+  const active = sources.filter((s) => !disabled.has(s.name) && !isBlocked(s.name));
+  for (const s of sources) {
     if (disabled.has(s.name)) console.log(`[binge-addon] source=${s.name} skipped (DISABLE_SOURCES)`);
     else if (isBlocked(s.name)) console.log(`[binge-addon] source=${s.name} skipped (circuit-breaker)`);
   }
@@ -126,12 +140,12 @@ async function fetchAllStreams(type, id, opts = {}) {
   if (collected.length === 0) {
     console.log(`[binge-addon] stream ${type}/${id}: ALL sources failed or timed out`);
   } else {
-    console.log(`[binge-addon] stream ${type}/${id}: ${collected.length}/${SOURCES.length} sources answered, ${total} streams before merge`);
+    console.log(`[binge-addon] stream ${type}/${id}: ${collected.length}/${sources.length} sources answered, ${total} streams before merge`);
   }
   return collected;
 }
 
-module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS };
+module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS };
 
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same

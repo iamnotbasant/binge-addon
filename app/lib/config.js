@@ -4,7 +4,7 @@
 // Shape:
 //   { catalogs: { "<catalog-id>": { enabled, name, order } },
 //     knobs:    { "<row-key>": { windowDays?, voteFloor?, voteCountFloor?, voteCountCeil? } },
-//     streams:  { torrentio, comet, hdhub, maxQuality } }
+//     streams:  { torrentio, comet, hdhub, penguplay, maxQuality } }
 // catalog ids are the full ids from lib/manifest.js (e.g. trending-indian-movie).
 // knob row-keys are the builder row keys (e.g. 'fresh-digital-drops').
 
@@ -37,7 +37,7 @@ function defaultConfig() {
       // miniseries / visual / anime / classics / dark-crime knobs are
       // gone with their rows (12 removed catalogs).
     },
-    streams: { torrentio: true, comet: true, hdhub: true, maxQuality: '1080p' },
+    streams: { torrentio: true, comet: true, hdhub: true, penguplay: true, maxQuality: '1080p' },
   };
 }
 

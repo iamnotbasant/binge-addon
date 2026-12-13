@@ -879,7 +879,7 @@
   <div class="login-card">
     <div class="login-brand">
       <h1 class="brand-title">Binge Addon</h1>
-      <span class="login-badge">v1.6.6</span>
+      <span class="login-badge">v1.6.7</span>
     </div>
     <p class="login-desc">Admin Dashboard — Manage catalogs, row settings, stream providers, and run manual rebuilds.</p>
     <div class="login-form">
@@ -900,7 +900,7 @@
     <div class="sidebar-header">
       <div class="brand-row">
         <h1 class="brand-title">Binge Addon</h1>
-        <span class="version-tag">v1.6.6</span>
+        <span class="version-tag">v1.6.7</span>
       </div>
       <div class="connection-status">
         <span class="status-dot" id="statusDot"></span>
@@ -973,7 +973,7 @@
           <span class="status-note">Mumbai region (bom1)</span>
         </div>
         <div class="status-row">
-          <span class="status-text"><span class="dot dot-neutral"></span><span id="addonStatusText">Binge Addon · v1.6.6</span></span>
+          <span class="status-text"><span class="dot dot-neutral"></span><span id="addonStatusText">Binge Addon · v1.6.7</span></span>
           <span class="status-note mono">ID: com.bharatstreams</span>
         </div>
         <div class="status-row">
@@ -1072,6 +1072,17 @@
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="streamHdhub" aria-label="HdHub enabled">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="stream-card-row">
+          <div class="stream-provider-info">
+            <strong>PenguPlay</strong>
+            <span>Direct HTTP links, Hindi filter (personal account)</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="streamPenguplay" aria-label="PenguPlay enabled">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -1699,6 +1710,7 @@
     $('streamTorrentio').checked = s.torrentio !== false;
     $('streamComet').checked = s.comet !== false;
     $('streamHdhub').checked = s.hdhub !== false;
+    $('streamPenguplay').checked = s.penguplay !== false;
     $('streamMaxQuality').value = s.maxQuality || '1080p';
   }
 
@@ -1713,6 +1725,10 @@
     });
     $('streamHdhub').addEventListener('change', (e) => {
       draftConfig.streams.hdhub = e.target.checked;
+      updateDirtyIndicator();
+    });
+    $('streamPenguplay').addEventListener('change', (e) => {
+      draftConfig.streams.penguplay = e.target.checked;
       updateDirtyIndicator();
     });
     $('streamMaxQuality').addEventListener('change', (e) => {

@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.6.6';
+const VERSION = '1.6.7';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -84,6 +84,7 @@ builder.defineStreamHandler(async ({ type, id }) => {
     if (cfg.streams.torrentio === false) disabled.add('torrentio');
     if (cfg.streams.comet === false) disabled.add('comet');
     if (cfg.streams.hdhub === false) disabled.add('hdhub');
+    if (cfg.streams.penguplay === false) disabled.add('penguplay');
   }
   // v1.2.7: per-profile ceiling from profiles.json. The legacy
   // dashboard maxQuality knob (720p) caps the DESKTOP profile only —

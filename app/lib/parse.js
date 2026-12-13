@@ -331,7 +331,7 @@ function cleanGroupToken(tok) {
 // prefixes stripped). The bracketed form is checked on the raw text
 // because cleanTitle strips trailing "[…]" tags.
 function parseReleaseGroup(rawText, cleanText) {
-  const raw = (rawText || '').replace(/\.(mkv|mp4|avi|webm)$/i, '').trim();
+  const raw = (rawText || '').replace(/\.(mkv|mp4|avi|webm|mpd|m3u8)$/i, '').trim();
   let m = raw.match(/\[([A-Za-z0-9]+)(?:[.\s][^\]]*)?\]\s*$/);
   if (m) { const g = cleanGroupToken(m[1]); if (g) return g; }
   const clean = (cleanText || '').trim();
@@ -515,10 +515,68 @@ function parseHdHub(stream) {
   };
 }
 
+// PenguPlay (v1.6.7, basant's personal account URL in PENGUPLAY_URL
+// env — never in the repo): direct HTTP links, description is emoji
+// lines — "🍿 Dangal (2016)" / "🎞️ 1080p • HLS • BluRay • x264 •
+// ~3.0 Mbps" / "🛰️ Source: 2Peckle" / "💾 3.41 GB" / "🎧 Audio:
+// Hindi" (audio line only when known). The 🎞️ spec line is the
+// truth for the rendition actually served (a proxied 1080p HLS of a
+// 4K file still says 1080p); behaviorHints.filename names the SOURCE
+// file ("...4K TRUE WEB-DL - [Tel + Tam + Hin + ...] - 21GB.mkv|^|
+// <padding>") and would lie about resolution/size/languages, so it
+// is used ONLY for CAM detection (PreDVD/HDTS tokens) and as a
+// display-title year fallback. Languages come from the 🎧/spec/
+// title lines; no audio line = unknown (kept, ranked last), never
+// invented. First row is a donate placeholder with no url — the
+// pipeline drops it as unplayable.
+function parsePenguPlay(stream) {
+  const desc = stream.description || '';
+  const name = stream.name || '';
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean);
+  const titleLine = lines.find((l) => /🍿|📡/.test(l)) || lines[0] || '';
+  const specLine = lines.find((l) => l.includes('🎞')) || '';
+  const audioLine = lines.find((l) => l.includes('🎧')) || '';
+  const filenameHint = (stream.behaviorHints && stream.behaviorHints.filename) || '';
+  const filenamePart = filenameHint.split('|^|')[0].trim();
+
+  const descTitle = titleLine
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\bS\d{1,2}-S\d{1,2}\b/gi, ' ')
+    .replace(/[•·]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const descHasYearOrEp = /\b(19|20)\d\d\b/.test(descTitle) || /\bS\d{1,2}E\d{1,2}\b/i.test(descTitle);
+  const displayTitle = (descHasYearOrEp || !filenamePart)
+    ? descTitle
+    : (cleanTitle(filenamePart) || descTitle);
+
+  const langText = [audioLine, specLine, titleLine].filter(Boolean).join('\n');
+  return {
+    langs: parseLanguages(langText),
+    audioLangs: parseAudioLanguages(langText, langText),
+    channels: null, // spec line "~3.0 Mbps" would false-match as 3.0 channels
+    resolution: parseResolution(specLine) ?? parseResolution(name),
+    seeders: null, // direct HTTP links carry no seeders
+    size: parseSize(desc) || (stream.behaviorHints && stream.behaviorHints.videoSize
+      ? { value: stream.behaviorHints.videoSize / 1e9, unit: 'GB' } : null),
+    audio: findTags(specLine, AUDIO_TAGS),
+    visual: findTags(specLine, VISUAL_TAGS),
+    encode: findTags(specLine, ENCODE_TAGS),
+    group: null,
+    duration: null,
+    ready: null,
+    debrid: null,
+    displayTitle,
+    rawText: [filenamePart, desc].filter(Boolean).join('\n'),
+  };
+}
+
 const PARSERS = {
   torrentio: parseTorrentioLike,
   comet: parseTorrentioLike, // same line-anchored shape (§7.3)
   hdhub: parseHdHub,
+  penguplay: parsePenguPlay,
 };
 
 function firstLine(text) {
@@ -584,7 +642,7 @@ function stripSitePrefix(t) {
 // "Dangal.2016.1080p.BluRay.x264-[YTS.AM].mp4" -> "Dangal 2016 1080p BluRay x264"
 function cleanTitle(text) {
   if (!text) return '';
-  let t = text.replace(/\.(mkv|mp4|avi|webm)$/i, '');
+  let t = text.replace(/\.(mkv|mp4|avi|webm|mpd|m3u8)$/i, '');
   // Dots are word separators ("Dangal.2016.1080p") EXCEPT a decimal dot
   // between two digits with a short fraction ("DD+5.1", "1.5GB",
   // "3.19GB"). The old /[._]+/g -> ' ' turned every decimal into
@@ -724,13 +782,13 @@ function isExpiredSignedUrl(url, nowMs) {
 }
 
 // Source priority (v1.6.3, basant: HdHub first, then torrents): direct
-// HTTP links (HdHub) play instantly and are Hindi-only; torrents need
-// seeders and are often multi-language. Ranked AFTER language and
-// resolution, so Hindi-first and 1080p-first still hold — within the
-// same language + resolution, HdHub outranks Torrentio/Comet.
-const SOURCE_RANK = { hdhub: 0, torrentio: 1, comet: 2 };
+// HTTP links play instantly; torrents need seeders. PenguPlay (v1.6.7)
+// is also direct HTTP with a Hindi filter, so it sits right after
+// HdHub and before Torrentio. Ranked after language (and, on phone,
+// resolution), so Hindi-first still holds.
+const SOURCE_RANK = { hdhub: 0, penguplay: 1, torrentio: 2, comet: 3 };
 function sourceRank(source) {
-  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 3;
+  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 4;
 }
 
 // Host rank (v1.6.5, desktop quality-first): HdHub serves one file
@@ -1050,7 +1108,7 @@ function resLabel(res) {
 // example shows "DD+ 5.1" for a stream that also carries AAC),
 // release groups, bitrates (192Kbps), ESub/ORG/HQ/TRUE/LiNE/HC junk,
 // the filename's rounded size (the 💾 size is authoritative).
-const SOURCE_LABEL = { hdhub: 'HdHub', torrentio: 'Torrentio', comet: 'Comet' };
+const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', comet: 'Comet' };
 function formatStream(p, index) {
   const s = p.raw;
   const res = resLabel(p.resolution);
@@ -1101,9 +1159,15 @@ function formatStream(p, index) {
 
   const hints = {};
   if (s.behaviorHints) {
-    for (const k of ['filename', 'videoHash', 'videoSize']) {
+    // proxyHeaders (v1.6.7): some PenguPlay CDN links only answer
+    // with the headers the source specifies — pass them through so
+    // the player can actually open the link.
+    for (const k of ['filename', 'videoHash', 'videoSize', 'proxyHeaders']) {
       if (s.behaviorHints[k] !== undefined) hints[k] = s.behaviorHints[k];
     }
+    // PenguPlay pads its filename hint with "|^|<junk>" — the player
+    // only needs the real filename part.
+    if (typeof hints.filename === 'string') hints.filename = hints.filename.split('|^|')[0];
     if (s.behaviorHints.notWebReady !== undefined) hints.notWebReady = s.behaviorHints.notWebReady;
   }
   // bingeGroup so Nuvio's auto-play-next picks the same profile (§7.6).
