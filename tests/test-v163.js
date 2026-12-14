@@ -65,7 +65,7 @@ const FRESH_R2 = (host, path) => `https://${host}/${path}?X-Amz-Algorithm=AWS4-H
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.6.9', 'manifest version 1.6.9');
+eq(MANIFEST.version, '1.7.0', 'manifest version 1.7.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
@@ -113,9 +113,13 @@ eq(h05.kept[0].resolution, 1080, 'HdHub E05 parses 1080p from the filename, not 
 const mergedE05 = mergeStreamResults(
   [{ streams: t05.kept, cam: t05.cam }, { streams: h05.kept, cam: h05.cam }], 40, deskCmps);
 eq(mergedE05.parsed.length, 2, 'E05 merges to 2 rows');
-eq(mergedE05.parsed[0].source, 'hdhub', 'HdHub 588 MB ranks FIRST (source outranks the size-class demotion)');
-check((mergedE05.parsed[0].size.value === 588.42 && mergedE05.parsed[0].size.unit === 'MB'), 'first row is the 588 MB HdHub file');
-eq(mergedE05.parsed[1].source, 'torrentio', 'torrent 1.14 GB second');
+// v1.7.0: torrents on top everywhere (basant: "sabse best torrent
+// sabse upper, then others") — the 1.14 GB torrent now ranks above
+// the 588 MB HdHub direct link; Hindi-first still holds (both rows
+// carry Hindi, so source decides).
+eq(mergedE05.parsed[0].source, 'torrentio', 'torrent 1.14 GB ranks FIRST (v1.7.0 torrent-first)');
+eq(mergedE05.parsed[1].source, 'hdhub', 'HdHub 588 MB second (direct links below torrents)');
+check((mergedE05.parsed[1].size.value === 588.42 && mergedE05.parsed[1].size.unit === 'MB'), 'second row is the 588 MB HdHub file');
 
 // Resolution still outranks source: a Hindi 720p HdHub must NOT beat a
 // Hindi 1080p torrent on desktop.

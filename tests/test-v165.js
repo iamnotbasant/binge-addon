@@ -90,7 +90,7 @@ const sizes = (list) => list.map((p) => p.size && p.size.value);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.6.9', 'manifest version 1.6.9');
+eq(MANIFEST.version, '1.7.0', 'manifest version 1.7.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
@@ -170,7 +170,8 @@ console.log('(2) desktop purana-order units (v1.6.8 revert)');
 {
   // Hubcloud demotion KEPT from v1.6.5: dead hubcloud BluRay 24 GB
   // below pixeldrain BluRay 5.6 GB AND below a torrent WEB-DL 2 GB
-  // (host before source/size class).
+  // (host before source/size class). v1.7.0 torrent-first: the
+  // torrent now leads, pixeldrain second, hubcloud still last.
   const out = mergedOrder([
     ['hdhub', [
       mkH({ host: 'HubCloud', sizeGb: '24.00', url: 'https://gpdl.hubcloud.mov/file/dead1', tag: 'HC24' }),
@@ -178,17 +179,18 @@ console.log('(2) desktop purana-order units (v1.6.8 revert)');
     ]],
     ['torrentio', [mkT({ tier: 'WEB-DL', sizeGb: '2.00', tag: 'TORWEB' })]],
   ], desk);
-  eqArr(sizes(out), [5.6, 2, 24], 'desktop: hubcloud 24 GB demoted below pixeldrain and torrent');
+  eqArr(sizes(out), [2, 5.6, 24], 'desktop: torrent first (v1.7.0), hubcloud 24 GB demoted below torrent and pixeldrain');
   check((out[2].raw.url || '').includes('hubcloud'), 'desktop: last row is the hubcloud link (kept, not dropped)');
 }
 {
-  // HdHub still above torrent (source before size class/size).
+  // v1.7.0: torrent above HdHub direct link (source before size
+  // class/size; torrents on top everywhere).
   const out = mergedOrder([
     ['torrentio', [mkT({ tier: 'BluRay', sizeGb: '6.00', tag: 'TORBR' })]],
     ['hdhub', [mkH({ host: 'PixelDrain', sizeGb: '5.60', url: 'https://pixeldrain.dev/api/file/live2?download', tag: 'PDBR' })]],
   ], desk);
-  check((out[0].raw.url || '').includes('pixeldrain'),
-    'desktop: HdHub pixeldrain above bigger torrent BluRay (source before size)');
+  eq(out[0].source, 'torrentio',
+    'desktop: torrent BluRay above HdHub pixeldrain (v1.7.0 torrent-first)');
 }
 
 // --- (3) phone regression ---
@@ -305,9 +307,11 @@ console.log('(5) DPS-style end-to-end (desktop)');
       mkT({ sizeGb: '2.56', seeders: 30, ...eng, tag: 'DPST3' }),
     ]],
   ], desk);
-  eqArr(sizes(out), [5.62, 2.04, 2.56, 3.32, 17.38, 23.95],
-    'DPS desktop: pixeldrain #1 (source first), torrents size-asc, hubcloud last size-asc (purana order)');
-  check((out[0].raw.url || '').includes('pixeldrain'), 'DPS desktop #1 is the pixeldrain direct link');
+  // v1.7.0 torrent-first: torrents size-asc on top, then the
+  // pixeldrain direct link, hubcloud last size-asc.
+  eqArr(sizes(out), [2.04, 2.56, 3.32, 5.62, 17.38, 23.95],
+    'DPS desktop: torrents size-asc first (v1.7.0), pixeldrain after, hubcloud last size-asc');
+  eq(out[0].source, 'torrentio', 'DPS desktop #1 is the smallest torrent');
 }
 
 console.log(fail === 0 ? 'RESULT: ALL CHECKS PASS' : `RESULT: ${fail} CHECK(S) FAILED`);

@@ -17,8 +17,10 @@
 //     phone: language > resolution > source > sizeClass > tier > size >
 //       seeders (data-saving order, unchanged since v1.2.7)
 //     TV: language > tier > resolution > source > size > seeders (no size class)
-//   source: HdHub (direct HTTP) first, then Torrentio, then Comet
-//     (v1.6.3, basant: "pehle priority HdHub ko, then torrent ko").
+//   source: torrents first (Torrentio, Comet), then direct HTTP
+//     (HdHub, PenguPlay) — v1.7.0, basant: "sabse best torrent
+//     sabse upper, then others", sab jagah phone bhi. (v1.6.3–v1.6.9
+//     was the reverse: HdHub first.)
 //   resolutionOrder: resolutions best-first. A resolution NOT in the
 //     list is disabled for that profile (dropped at filter time).
 //   sizeClassOrder: size classes best-first; null = size classes off
