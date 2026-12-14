@@ -74,7 +74,7 @@ const mkCam = (seeders, sizeGb, tag) => ({
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.6.9', 'manifest version 1.6.9');
+eq(MANIFEST.version, '1.7.0', 'manifest version 1.7.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
@@ -121,8 +121,8 @@ console.log('(2) end-to-end merged numbering');
     eq(lastLine(s.description), `Stream ${i + 1} · ${LABEL[merged.parsed[i].source]}`,
       `row ${i + 1} numbered sequentially with its own source label`);
   });
-  // Desktop quality-first: HdHub BluRay 5.62 GB tops the list.
-  eq(lastLine(streams[0].description), 'Stream 1 · HdHub', 'merged #1 is the HdHub row, numbered Stream 1');
+  // v1.7.0 torrent-first: the torrent row tops the merged list.
+  eq(lastLine(streams[0].description), 'Stream 1 · Torrentio', 'merged #1 is the torrent row, numbered Stream 1');
 }
 
 // --- (3) CAM pool numbering ---

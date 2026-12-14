@@ -150,9 +150,12 @@ module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same
 // file) shows as 4 identical rows. Rows sharing the locked display
-// name + resolution + exact size + audio languages collapse to ONE,
-// keeping the pixeldrain copy when present (its links never expire)
-// and otherwise the best-ranked copy. Only rows with a KNOWN size
+// name + resolution + exact size + audio languages collapse to ONE.
+// The kept copy is the best-ranked one (list is pre-sorted); the one
+// override is host choice WITHIN HdHub: a pixeldrain copy (links
+// never expire) replaces another HdHub host copy. It never replaces
+// a torrent copy — since v1.7.0 torrents rank first and basant
+// wants the torrent row on top. Only rows with a KNOWN size
 // and resolution merge — a row with no size/res (e.g. the HubCDN
 // blanks) is never merged, because two different files could share
 // its key. Runs AFTER the sort, so the kept copy is the best-ranked
@@ -179,7 +182,7 @@ function mergeDuplicates(list) {
     const existing = seen.get(key);
     if (!existing) { seen.set(key, p); out.push(p); continue; }
     merged++;
-    if (isPixeldrain(p) && !isPixeldrain(existing)) {
+    if (isPixeldrain(p) && existing.source === 'hdhub' && !isPixeldrain(existing)) {
       out[out.indexOf(existing)] = p;
       seen.set(key, p);
     }

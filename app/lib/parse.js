@@ -781,12 +781,14 @@ function isExpiredSignedUrl(url, nowMs) {
   return now > signedMs + expiresSec * 1000 - EXPIRED_LINK_MARGIN_MS;
 }
 
-// Source priority (v1.6.3, basant: HdHub first, then torrents): direct
-// HTTP links play instantly; torrents need seeders. PenguPlay (v1.6.7)
-// is also direct HTTP with a Hindi filter, so it sits right after
-// HdHub and before Torrentio. Ranked after language (and, on phone,
-// resolution), so Hindi-first still holds.
-const SOURCE_RANK = { hdhub: 0, penguplay: 1, torrentio: 2, comet: 3 };
+// Source priority (v1.7.0, basant 14 Dec 2026: "top mai torrent hi
+// rene do, sabse best torrent sabse upper, then others" — sab jagah,
+// phone bhi): torrents first (Torrentio, then Comet), then direct
+// HTTP links (HdHub, then PenguPlay). This reverses v1.6.3's
+// HdHub-first. Ranked after language (and resolution), so
+// Hindi-first and 1080p/720p-first still hold; within the same
+// language + resolution, the best torrent tops the list.
+const SOURCE_RANK = { torrentio: 0, comet: 1, hdhub: 2, penguplay: 3 };
 function sourceRank(source) {
   return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 4;
 }

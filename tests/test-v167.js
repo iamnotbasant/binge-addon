@@ -21,7 +21,7 @@
 //     display name; PreDVD filename lands in CAM pool; 4K-filename
 //     1080p rendition kept clean on desktop (spec truth);
 //     Dhindora episode display name;
-// (2) source rank — HdHub < PenguPlay < Torrentio < Comet in a
+// (2) source rank — Torrentio < HdHub < PenguPlay since v1.7.0 in a
 //     merged same-language/tier/resolution list;
 // (3) format — "Stream N · PenguPlay" line, proxyHeaders passed
 //     through, filename "|^|" padding stripped;
@@ -101,7 +101,7 @@ const DHINDORA_HINDI = {
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.6.9', 'manifest version 1.6.9');
+eq(MANIFEST.version, '1.7.0', 'manifest version 1.7.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
@@ -167,9 +167,11 @@ console.log('(2) source rank');
     [{ streams: torrent.kept, cam: [] }, { streams: pengu.kept, cam: [] }, { streams: hdhub.kept, cam: [] }],
     40, deskCmps,
   );
+  // v1.7.0: torrents on top everywhere — Torrentio first, then
+  // HdHub, then PenguPlay (direct links below torrents).
   eq(merged.parsed.map((p) => p.source).join(','),
-    'hdhub,penguplay,torrentio',
-    'same Hindi/1080p/WEB-DL, sizes ascending 2.00/2.10/2.20: source decides before size-desc');
+    'torrentio,hdhub,penguplay',
+    'same Hindi/1080p/WEB-DL, sizes ascending 2.00/2.10/2.20: source decides, torrent first (v1.7.0)');
 }
 
 // --- (3) format ---
