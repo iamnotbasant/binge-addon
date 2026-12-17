@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.7.1';
+const VERSION = '1.7.4';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -82,6 +82,8 @@ builder.defineStreamHandler(async ({ type, id }) => {
   const disabled = new Set();
   if (cfg.streams) {
     if (cfg.streams.torrentio === false) disabled.add('torrentio');
+    if (cfg.streams.meteor === false) disabled.add('meteor');
+    if (cfg.streams.torrentsdb === false) disabled.add('torrentsdb');
     if (cfg.streams.comet === false) disabled.add('comet');
     if (cfg.streams.hdhub === false) disabled.add('hdhub');
     if (cfg.streams.penguplay === false) disabled.add('penguplay');

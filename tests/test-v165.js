@@ -90,7 +90,7 @@ const sizes = (list) => list.map((p) => p.size && p.size.value);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.1', 'manifest version 1.7.1');
+eq(MANIFEST.version, '1.7.4', 'manifest version 1.7.4');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 

@@ -572,9 +572,61 @@ function parsePenguPlay(stream) {
   };
 }
 
+// Meteor (v1.7.4): torrent source, description is emoji lines —
+// "📄 <filename>" (📁 for pack files) / "📺 1080p | remux | h264" /
+// "🔊 truehd atmos 7.1" / "🌐 🇮🇳" (AUDIO flags) / "💬 🇬🇧" (SUBTITLE
+// flags — must never count as audio) / "💾 475 MiB / 5.19 GiB   👥 18
+// seeders" (file size / pack total). behaviorHints carries filename,
+// videoSize (bytes) and seeders. Languages come from the filename +
+// 🌐 line only; no signal = unknown (kept, ranked last).
+function parseMeteor(stream) {
+  const desc = stream.description || '';
+  const name = stream.name || '';
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean);
+  const fileLine = (lines.find((l) => /📄|📁/.test(l)) || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  const filename = (stream.behaviorHints && stream.behaviorHints.filename) || fileLine;
+  const specLine = lines.find((l) => l.includes('📺')) || '';
+  const audioCodecLine = lines.find((l) => l.includes('🔊')) || '';
+  const audioFlagLine = lines.find((l) => l.includes('🌐')) || '';
+  // Spec line spells tiers glued ("webdl", "bluray", "remux") — expand
+  // so the shared tag matchers see the canonical tokens.
+  const specNorm = specLine.replace(/webdl/i, 'WEB-DL').replace(/webrip/i, 'WEBRip')
+    .replace(/bluray/i, 'BluRay').replace(/bdrip/i, 'BDRip');
+  const langText = [filename, audioFlagLine].filter(Boolean).join('\n');
+  const tagText = [filename, specNorm, audioCodecLine].filter(Boolean).join('\n');
+  const sizeMatch = desc.match(/💾\s*([\d.]+)\s*(GiB|MiB|GB|MB)/i);
+  const seedMatch = desc.match(/👥\s*(\d+)/);
+  const hintSeeders = stream.behaviorHints && typeof stream.behaviorHints.seeders === 'number'
+    ? stream.behaviorHints.seeders : null;
+  return {
+    langs: parseLanguages(langText),
+    audioLangs: parseAudioLanguages(langText, cleanTitle(filename)),
+    channels: parseChannels([filename, audioCodecLine].filter(Boolean).join('\n')),
+    resolution: parseResolution(specLine) ?? parseResolution(filename) ?? parseResolution(name),
+    seeders: hintSeeders !== null ? hintSeeders : (seedMatch ? parseInt(seedMatch[1], 10) : null),
+    size: sizeMatch
+      ? { value: parseFloat(sizeMatch[1]), unit: /^g/i.test(sizeMatch[2]) ? 'GB' : 'MB' }
+      : (stream.behaviorHints && stream.behaviorHints.videoSize
+        ? { value: stream.behaviorHints.videoSize / 1e9, unit: 'GB' } : null),
+    audio: findTags(tagText, AUDIO_TAGS),
+    visual: findTags(tagText, VISUAL_TAGS),
+    encode: findTags(tagText, ENCODE_TAGS),
+    group: parseReleaseGroup(filename, cleanTitle(filename)),
+    duration: parseDuration(filename),
+    ready: null,
+    debrid: null,
+    displayTitle: cleanTitle(filename),
+    rawText: [filename, specLine].filter(Boolean).join('\n'),
+  };
+}
+
 const PARSERS = {
   torrentio: parseTorrentioLike,
   comet: parseTorrentioLike, // same line-anchored shape (§7.3)
+  // TorrentsDB (v1.7.4) is a Torrentio fork — identical title shape
+  // ("name\n👤 N 💾 X GB ⚙️ provider" + behaviorHints.filename).
+  torrentsdb: parseTorrentioLike,
+  meteor: parseMeteor,
   hdhub: parseHdHub,
   penguplay: parsePenguPlay,
 };
@@ -783,14 +835,15 @@ function isExpiredSignedUrl(url, nowMs) {
 
 // Source priority (v1.7.0, basant 14 Dec 2026: "top mai torrent hi
 // rene do, sabse best torrent sabse upper, then others" — sab jagah,
-// phone bhi): torrents first (Torrentio, then Comet), then direct
-// HTTP links (HdHub, then PenguPlay). This reverses v1.6.3's
-// HdHub-first. Ranked after language (and resolution), so
+// phone bhi): torrents first, then direct HTTP links (HdHub, then
+// PenguPlay). v1.7.4 adds two torrent sources inside the torrent
+// block: Torrentio > Meteor > TorrentsDB > Comet > HdHub >
+// PenguPlay. Ranked after language (and resolution), so
 // Hindi-first and 1080p/720p-first still hold; within the same
 // language + resolution, the best torrent tops the list.
-const SOURCE_RANK = { torrentio: 0, comet: 1, hdhub: 2, penguplay: 3 };
+const SOURCE_RANK = { torrentio: 0, meteor: 1, torrentsdb: 2, comet: 3, hdhub: 4, penguplay: 5 };
 function sourceRank(source) {
-  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 4;
+  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 6;
 }
 
 // Host rank (v1.6.5, kept in v1.6.8): HdHub serves one file
@@ -1111,7 +1164,7 @@ function resLabel(res) {
 // example shows "DD+ 5.1" for a stream that also carries AAC),
 // release groups, bitrates (192Kbps), ESub/ORG/HQ/TRUE/LiNE/HC junk,
 // the filename's rounded size (the 💾 size is authoritative).
-const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', comet: 'Comet' };
+const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', comet: 'Comet', meteor: 'Meteor', torrentsdb: 'TorrentsDB' };
 function formatStream(p, index) {
   const s = p.raw;
   const res = resLabel(p.resolution);

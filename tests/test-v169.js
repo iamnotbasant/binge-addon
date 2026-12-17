@@ -20,7 +20,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.1', 'manifest version 1.7.1');
+eq(MANIFEST.version, '1.7.4', 'manifest version 1.7.4');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 

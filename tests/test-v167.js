@@ -101,7 +101,7 @@ const DHINDORA_HINDI = {
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.1', 'manifest version 1.7.1');
+eq(MANIFEST.version, '1.7.4', 'manifest version 1.7.4');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
@@ -193,13 +193,15 @@ console.log('(4) allSources env gate');
 {
   const saved = process.env.PENGUPLAY_URL;
   delete process.env.PENGUPLAY_URL;
-  eq(allSources().map((s) => s.name).join(','), 'torrentio,comet,hdhub',
-    'env unset: PenguPlay off, original 3 sources');
+  // v1.7.4: static list grew to 5 (meteor + torrentsdb added);
+  // PenguPlay still env-gated and appended last.
+  eq(allSources().map((s) => s.name).join(','), 'torrentio,meteor,torrentsdb,comet,hdhub',
+    'env unset: PenguPlay off, 5 static sources');
   process.env.PENGUPLAY_URL = 'https://pengu.uk/FAKE-TOKEN-FOR-TEST/manifest.json';
   const withPengu = allSources();
-  eq(withPengu.length, 4, 'env set: 4 sources');
-  eq(withPengu[3].name, 'penguplay', 'PenguPlay appended');
-  eq(withPengu[3].base, 'https://pengu.uk/FAKE-TOKEN-FOR-TEST',
+  eq(withPengu.length, 6, 'env set: 6 sources');
+  eq(withPengu[5].name, 'penguplay', 'PenguPlay appended');
+  eq(withPengu[5].base, 'https://pengu.uk/FAKE-TOKEN-FOR-TEST',
     'base strips /manifest.json');
   if (saved === undefined) delete process.env.PENGUPLAY_URL;
   else process.env.PENGUPLAY_URL = saved;

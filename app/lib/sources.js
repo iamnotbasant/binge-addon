@@ -1,10 +1,14 @@
 // Binge Addon — stream fan-out (design §7.1).
-// Sources: Torrentio + Comet + HdHub + PenguPlay (v1.6.7, only when
-// PENGUPLAY_URL is set — basant's personal account URL, env-only,
-// never in the repo). MediaFusion DROPPED (see DEPLOY.md).
-// Per-source timeout 3.5 s, hard overall deadline ~7 s returning partials.
-// A failing source never fails the whole response; outcomes are logged
-// server-side (source, status, count, latency).
+// Sources: Torrentio + Meteor + TorrentsDB + Comet (torrents) +
+// HdHub + PenguPlay (direct HTTP; v1.6.7, only when PENGUPLAY_URL
+// is set — basant's personal account URL, env-only, never in the
+// repo). Meteor/TorrentsDB added v1.7.4 (17 Dec 2026, live-probed:
+// Meteor Dangal 235 rows/81 Hindi, TorrentsDB ~1.5 s). MediaFusion
+// DROPPED (see DEPLOY.md).
+// Per-source timeout 3.5 s, hard overall deadline ~7 s returning
+// partials, plus v1.7.4 early-return once enough good streams are
+// in (see earlyReturnReady). A failing source never fails the whole
+// response; outcomes are logged server-side.
 
 'use strict';
 
@@ -21,6 +25,8 @@ const HDHUB_CONFIG =
 
 const SOURCES = [
   { name: 'torrentio', base: 'https://torrentio.strem.fun' },
+  { name: 'meteor', base: 'https://meteorfortheweebs.midnightignite.me' },
+  { name: 'torrentsdb', base: 'https://torrentsdb.com' },
   { name: 'comet', base: 'https://comet.elfhosted.com' },
   { name: 'hdhub', base: `https://hdhub.thevolecitor.qzz.io/${HDHUB_CONFIG}` },
 ];
@@ -115,8 +121,34 @@ async function fetchSource(source, type, id, opts = {}) {
   }
 }
 
-// Fan-out with a hard overall deadline: at ~7 s, return partials collected
-// so far regardless of pending sources (§7.1).
+// Early-return (v1.7.4, basant 17 Dec 2026: detail page "bahut load
+// le raha hai" — AIOStreams-style dynamic fetching): the list no
+// longer waits for every source once enough good streams are in.
+// ALL must hold: (a) ≥2 enabled sources settled, (b) ≥1 torrent
+// source settled WITH kept streams (torrent-top order needs a real
+// torrent block), (c) ≥8 kept clean Hindi streams across settled
+// sources. Never early-returns on English-only/CAM-only lists —
+// those wait for all sources or the 7 s deadline, so a slow source
+// carrying the only Hindi rows is never cut off.
+const TORRENT_SOURCES = new Set(['torrentio', 'meteor', 'torrentsdb', 'comet']);
+const EARLY_MIN_SETTLED = 2;
+const EARLY_MIN_HINDI_CLEAN = 8;
+function earlyReturnReady(collected) {
+  if (!collected || collected.length < EARLY_MIN_SETTLED) return false;
+  const torrentIn = collected.some((r) => TORRENT_SOURCES.has(r.name) && r.streams && r.streams.length > 0);
+  if (!torrentIn) return false;
+  let hindi = 0;
+  for (const r of collected) {
+    for (const p of r.streams || []) {
+      if (p.langs && p.langs.has('hindi')) hindi++;
+    }
+  }
+  return hindi >= EARLY_MIN_HINDI_CLEAN;
+}
+
+// Fan-out with early-return + a hard overall deadline: at ~7 s,
+// return partials collected so far regardless of pending sources
+// (§7.1); earlier when earlyReturnReady fires.
 async function fetchAllStreams(type, id, opts = {}) {
   // v2.1.0: opts.disabled (Set of source names from the dashboard config)
   // adds to DISABLE_SOURCES; opts.maxRes caps resolution (profile
@@ -131,21 +163,30 @@ async function fetchAllStreams(type, id, opts = {}) {
     else if (isBlocked(s.name)) console.log(`[binge-addon] source=${s.name} skipped (circuit-breaker)`);
   }
   const collected = [];
+  let early = false;
+  let wake;
+  const earlySignal = new Promise((resolve) => { wake = resolve; });
   const pending = active.map((s) =>
-    fetchSource(s, type, id, opts).then((r) => { collected.push(r); })
+    fetchSource(s, type, id, opts).then((r) => {
+      collected.push(r);
+      if (!early && collected.length < active.length && earlyReturnReady(collected)) {
+        early = true;
+        wake();
+      }
+    })
   );
   const deadline = new Promise((resolve) => setTimeout(resolve, OVERALL_DEADLINE_MS));
-  await Promise.race([Promise.allSettled(pending), deadline]);
+  await Promise.race([Promise.allSettled(pending), deadline, earlySignal]);
   const total = collected.reduce((n, r) => n + r.streams.length, 0);
   if (collected.length === 0) {
     console.log(`[binge-addon] stream ${type}/${id}: ALL sources failed or timed out`);
   } else {
-    console.log(`[binge-addon] stream ${type}/${id}: ${collected.length}/${sources.length} sources answered, ${total} streams before merge`);
+    console.log(`[binge-addon] stream ${type}/${id}: ${collected.length}/${sources.length} sources answered${early ? ' (early-return)' : ''}, ${total} streams before merge`);
   }
   return collected;
 }
 
-module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS };
+module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN };
 
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same
