@@ -52,18 +52,19 @@ console.log('=== 0. Manifest + config ===');
 {
   const list = catalogs();
   eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged (no reinstall)');
-  eq(MANIFEST.version, '1.7.4', 'manifest version 1.6.1');
-  eq(list.length, 18, '18 catalogs (17 + 1 new row)');
+  eq(MANIFEST.version, '1.7.8', 'manifest version 1.6.1');
+  eq(list.length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   eq(list[10].id, 'latest-indian-series-series', 'row 11 = Latest Indian Web Series');
-  eq(list[11].id, 'indian-tv-reality-series', 'row 12 = Indian TV & Reality Shows (right after Latest Indian Web Series)');
-  eq(list[11].name, 'Indian TV & Reality Shows', 'new row display name');
-  eq(list[11].type, 'series', 'new row is series type');
-  eq(list[12].id, 'releasing-next-30-days-movie', 'row 13 = Releasing Next 30 Days movie (upcoming block still after)');
-  check(list[11].extra && list[11].extra[0].name === 'search', 'new row carries the search extra like the rest');
+  // v1.7.8: Hindi Dubbed rows inserted at 11/12, pushing this row to 13.
+  eq(list[13].id, 'indian-tv-reality-series', 'row 14 = Indian TV & Reality Shows (after Hindi Dubbed rows)');
+  eq(list[13].name, 'Indian TV & Reality Shows', 'new row display name');
+  eq(list[13].type, 'series', 'new row is series type');
+  eq(list[14].id, 'releasing-next-30-days-movie', 'row 15 = Releasing Next 30 Days movie (upcoming block still after)');
+  check(list[13].extra && list[13].extra[0].name === 'search', 'new row carries the search extra like the rest');
   const cfg = defaultConfig();
-  eq(Object.keys(cfg.catalogs).length, 18, 'config carries 18 catalogs');
+  eq(Object.keys(cfg.catalogs).length, 20, 'config carries 20 catalogs');
   eq(cfg.catalogs['indian-tv-reality-series'].enabled, true, 'new row enabled by default');
-  eq(cfg.catalogs['indian-tv-reality-series'].order, 11, 'new row default order 11');
+  eq(cfg.catalogs['indian-tv-reality-series'].order, 13, 'new row default order 13 (v1.7.8)');
   check(!('indian-tv-reality' in cfg.knobs), 'no knob for the new row (no window/floor to tune)');
   // Old stored config (17 rows, orders 0-16) must still order the new
   // row correctly: it takes default order 11, tying with the stored
@@ -73,9 +74,9 @@ console.log('=== 0. Manifest + config ===');
   const stored = { catalogs: {} };
   OLD_IDS.forEach((id, i) => { stored.catalogs[id] = { enabled: true, name: id, order: i }; });
   const eff = effectiveCatalogs(normalizeConfig(stored));
-  eq(eff.length, 18, 'effectiveCatalogs with an old 17-row stored config still 18');
-  eq(eff[11].id, 'indian-tv-reality-series', 'new row at index 11 even under the old stored config');
-  eq(eff[12].id, 'releasing-next-30-days-movie', 'releasing row right after it');
+  eq(eff.length, 20, 'effectiveCatalogs with an old stored config still 20 (v1.7.8)');
+  eq(eff[13].id, 'indian-tv-reality-series', 'new row at index 13 even under the old stored config (v1.7.8)');
+  eq(eff[14].id, 'releasing-next-30-days-movie', 'releasing row right after it');
 }
 
 // ---------------------------------------------------------------------------

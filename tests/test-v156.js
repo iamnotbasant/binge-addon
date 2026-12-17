@@ -44,8 +44,8 @@ const entry = (tmdbId, imdbId, title, lastBuzz, rank) => ({
   // ---------------------------------------------------------------------------
   console.log('=== 0. Manifest ===');
   {
-    eq(MANIFEST.version, '1.7.4', 'manifest version 1.6.1');
-    eq(catalogs().length, 18, '18 catalogs (17 + Indian TV & Reality Shows)');
+    eq(MANIFEST.version, '1.7.8', 'manifest version 1.6.1');
+    eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   }
 
   // ---------------------------------------------------------------------------

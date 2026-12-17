@@ -51,9 +51,9 @@ const penguHindi = (size) => ({
 });
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.4', 'manifest version 1.7.4');
+eq(MANIFEST.version, '1.7.8', 'manifest version 1.7.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
-eq(catalogs().length, 18, '18 catalogs');
+eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
 console.log('(1) torrent first on desktop and phone');
 for (const id of ['desktop', 'phone']) {

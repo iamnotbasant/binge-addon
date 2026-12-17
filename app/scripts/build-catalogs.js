@@ -596,6 +596,20 @@ function applyTvRealityAnchor(metas, keptVotes, anchor, realityKept) {
   return { metas: out, keptVotes: votes, anchored: anchor.meta.name };
 }
 
+// v1.7.8 Hindi Dubbed rows: TMDB has no "has Hindi dub" discover
+// filter, so the signal is the detail's spoken_languages — a title
+// whose ORIGINAL language is not Hindi but which lists Hindi among
+// its spoken languages carries a Hindi audio track (dub). Combined
+// with watch_region=IN + flatrate providers in the discover, the
+// row is "popular non-Hindi titles actually streaming in India with
+// a Hindi dub" — the row Reddit's Indian-addon threads asked for
+// (Hindi Dubbed + Hindi Dubbed Series, 17 Dec 2026 research).
+// Pure, exported for tests.
+function hasHindiDub(detail) {
+  if (!detail || detail.original_language === 'hi') return false;
+  return (detail.spoken_languages || []).some((l) => l && l.iso_639_1 === 'hi');
+}
+
 async function buildRows(type, key, idMap, stats, ctx) {
   const today = new Date();
   const todayStr = isoDate(today);
@@ -1099,6 +1113,37 @@ async function buildRows(type, key, idMap, stats, ctx) {
     }
     rows['latest-indian-ott'] = ottKept.slice(0, ROW_CAP);
 
+    // --- Hindi Dubbed Movies (movie, v1.7.8): popular non-Hindi
+    // titles streaming flatrate in India whose TMDB detail lists a
+    // Hindi spoken language (hasHindiDub). 3-year window so the row
+    // is recent-but-deep; vote floors keep it "badiya". Pre-filter
+    // original_language != hi before detail calls; 3 pages max
+    // (DETAIL_CANDIDATE_CAP precedent).
+    const dubFrom = isoDate(daysFromNow(-1095));
+    const dubParams = {
+      sort_by: 'popularity.desc',
+      'primary_release_date.lte': todayStr,
+      'primary_release_date.gte': dubFrom,
+      'vote_average.gte': 6,
+      'vote_count.gte': 50,
+    };
+    if (ottProviders) {
+      dubParams.watch_region = 'IN';
+      dubParams.with_watch_monetization_types = 'flatrate';
+      dubParams.with_watch_providers = ottProviders.join('|');
+    }
+    const dubKept = [];
+    const seenDub = new Set();
+    for (let p = 1; p <= 3 && dubKept.length < ROW_CAP; p++) {
+      const page = await tmdb('/discover/movie', key, { ...dubParams, page: p });
+      const candidates = (page.results || []).filter((it) => it.original_language !== 'hi');
+      const kept = await addMovieDetailPage(candidates, seenDub, key, idMap, movieCache, stats, hasHindiDub);
+      dubKept.push(...kept.map((k) => k.meta));
+    }
+    rows['hindi-dubbed'] = dubKept.slice(0, ROW_CAP);
+    stats.hindiDubbed = stats.hindiDubbed || {};
+    stats.hindiDubbed.movie = rows['hindi-dubbed'].length;
+
     // --- #10 Now in Theatres (movie): TMDB /movie/now_playing,
     // region IN, vote_count>=10 (v2.0.1: was 1000), sort popularity
     // (the endpoint's own order). Scan up to 5 pages (was 3). The
@@ -1131,6 +1176,30 @@ async function buildRows(type, key, idMap, stats, ctx) {
       'first_air_date.lte': todayStr,
       'first_air_date.gte': seriesFrom,
     }, ROW_CAP, SERIES_REFILL_PAGES_STANDARD, type, key, idMap, seriesCache, stats);
+
+    // --- Hindi Dubbed Series (series, v1.7.8): same hasHindiDub
+    // signal as the movie row — popular non-Hindi series streaming
+    // flatrate in India with a Hindi spoken language on TMDB.
+    // 5-year window (series dub catalogues run deeper), v1.4 TV
+    // filter applies via collectDiscoverRow/seriesMeta.
+    const dubSeriesFrom = isoDate(daysFromNow(-1825));
+    const dubOttProviders = await resolveOttProviders(key, stats);
+    const dubSeriesParams = {
+      sort_by: 'popularity.desc',
+      'first_air_date.lte': todayStr,
+      'first_air_date.gte': dubSeriesFrom,
+      'vote_average.gte': 6.5,
+      'vote_count.gte': 50,
+    };
+    if (dubOttProviders) {
+      dubSeriesParams.watch_region = 'IN';
+      dubSeriesParams.with_watch_monetization_types = 'flatrate';
+      dubSeriesParams.with_watch_providers = dubOttProviders.join('|');
+    }
+    rows['hindi-dubbed'] = await collectDiscoverRow('/discover/tv', dubSeriesParams,
+      ROW_CAP, SERIES_REFILL_PAGES_STANDARD, type, key, idMap, seriesCache, stats, hasHindiDub);
+    stats.hindiDubbed = stats.hindiDubbed || {};
+    stats.hindiDubbed.series = rows['hindi-dubbed'].length;
 
     // --- #5b Indian TV & Reality Shows (series, v1.5.7, basant 19 Nov
     // 2026: "tv show bhi yehi add karo" — Bigg Boss jaise shows kahin
@@ -1821,7 +1890,7 @@ async function main() {
   }
   const counts = Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.length]));
   console.log(`[build-catalogs] done. rows=${JSON.stringify(counts)} excludedNoImdb=${stats.excludedNoImdb} excludedTvShow=${JSON.stringify(stats.excludedTvShow)} idMapSize=${Object.keys(idMap).length} bundleSkipped=${bundleResult.skipped} bundleHash=${bundleResult.hash.slice(0, 8)} prunedLegacy=${JSON.stringify(prunedLegacy)}`);
-  return { skipped: false, counts, excludedNoImdb: stats.excludedNoImdb, excludedTvShow: stats.excludedTvShow, ottProviders: stats.ottProviders, trendingTopUp: stats.trendingTopUp, newReleases: stats.newReleases, freshDigital: stats.freshDigital, releasingNext30: stats.releasingNext30, buzz: stats.buzz, indianTvReality: stats.indianTvReality, bundleSkipped: bundleResult.skipped, bundleHash: bundleResult.hash, prunedLegacy };
+  return { skipped: false, counts, excludedNoImdb: stats.excludedNoImdb, excludedTvShow: stats.excludedTvShow, ottProviders: stats.ottProviders, trendingTopUp: stats.trendingTopUp, newReleases: stats.newReleases, freshDigital: stats.freshDigital, hindiDubbed: stats.hindiDubbed, releasingNext30: stats.releasingNext30, buzz: stats.buzz, indianTvReality: stats.indianTvReality, bundleSkipped: bundleResult.skipped, bundleHash: bundleResult.hash, prunedLegacy };
 }
 
 if (require.main === module) {
@@ -1831,4 +1900,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, buildRows, isIndianTitle, collectBuzz, resolveOttProviders, tvShowExcludeReason, applyTvRealityAnchor, latestSeasonPremiere, isFreshDate };
+module.exports = { main, buildRows, isIndianTitle, collectBuzz, resolveOttProviders, tvShowExcludeReason, applyTvRealityAnchor, latestSeasonPremiere, isFreshDate, hasHindiDub };

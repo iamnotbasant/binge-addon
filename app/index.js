@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { addonBuilder, getRouter } = require('stremio-addon-sdk');
 const { MANIFEST } = require('./lib/manifest');
-const { fetchAllStreams, mergeStreamResults } = require('./lib/sources');
+const { fetchAllStreams, mergeStreamResults, healthCheckDemote } = require('./lib/sources');
 const { formatStream, compareWithProfile, compareCamWithProfile } = require('./lib/parse');
 const { readCatalog, readCatalogMeta, readIdMap } = require('./lib/store');
 const { resolveMeta } = require('./lib/meta-fetch');
@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.7.4';
+const VERSION = '1.7.8';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -82,6 +82,7 @@ builder.defineStreamHandler(async ({ type, id }) => {
   const disabled = new Set();
   if (cfg.streams) {
     if (cfg.streams.torrentio === false) disabled.add('torrentio');
+    if (cfg.streams.torz === false) disabled.add('torz');
     if (cfg.streams.meteor === false) disabled.add('meteor');
     if (cfg.streams.torrentsdb === false) disabled.add('torrentsdb');
     if (cfg.streams.comet === false) disabled.add('comet');
@@ -96,10 +97,15 @@ builder.defineStreamHandler(async ({ type, id }) => {
   const results = await fetchAllStreams(type, id, { disabled, maxRes, profileCfg: prof });
   // v1.1.2: CAM streams appear ONLY when zero clean streams survive
   // across ALL sources (mergeStreamResults enforces the rule).
-  const { parsed, usedCam } = mergeStreamResults(results, STREAM_CAP, {
+  const { parsed: mergedParsed, usedCam } = mergeStreamResults(results, STREAM_CAP, {
     compare: (a, b) => compareWithProfile(a, b, prof),
     compareCam: (a, b) => compareCamWithProfile(a, b, prof),
   });
+  // v1.7.8 health-check: probe the top direct-HTTP rows (800 ms
+  // budget, fail-open) and demote definitively dead links below
+  // every playable row — "working stream sabse upper".
+  const { parsed, demoted } = await healthCheckDemote(mergedParsed);
+  if (demoted) console.log(`[binge-addon] stream ${type}/${id}: health-check demoted ${demoted} dead row(s)`);
   // v1.2.1: the display format is the locked v1.1.3 Telegram shape
   // (name line + Quality/Audio/Size), plus the v1.6.6 last line
   // "Stream N · Source" — the index is the row's position in the

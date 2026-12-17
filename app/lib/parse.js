@@ -620,8 +620,58 @@ function parseMeteor(stream) {
   };
 }
 
+// StremThru Torz (v1.7.8, Reddit research 17 Dec 2026: best free
+// scraper, faster/less downtime than Torrentio): P2P store config
+// ({"stores":[{"c":"p2p","t":""}]} base64 in the path — no debrid
+// key, verified live: Dangal 41 rows/1.7 s, Ramayana 14/1.0 s,
+// Dhindora S02E05 2/0.9 s). Description is emoji lines —
+// "💿 BluRay REMUX 🎞️ H264" / "🎧 5.1, stereo" / "📦 45 GB 〰️
+// 5.0 MB/s 👤 2" (pack size; "💾 1.0 GB 📦 9.0 GB" on pack files =
+// file/pack) / "🎙️ 🇷🇺 🇮🇳 🇬🇧" (AUDIO flags) / "💬 🇬🇧" (SUBTITLE
+// flags — never audio) / "⚙️ group" / "📄 filename". Name is
+// "[P2P]\nTorz\n1080p" (its own resolution label, trusted first).
+// Languages from filename + 🎙️ line only.
+function parseTorz(stream) {
+  const desc = stream.description || '';
+  const name = stream.name || '';
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean);
+  const fileLine = (lines.find((l) => l.includes('📄')) || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  const filename = (stream.behaviorHints && stream.behaviorHints.filename) || fileLine;
+  const tierLine = lines.find((l) => l.includes('💿')) || '';
+  const audioLine = lines.find((l) => l.includes('🎧')) || '';
+  const audioFlagLine = lines.find((l) => l.includes('🎙')) || '';
+  const langText = [filename, audioFlagLine].filter(Boolean).join('\n');
+  const tagText = [filename, tierLine, audioLine].filter(Boolean).join('\n');
+  const fileSizeMatch = desc.match(/💾\s*([\d.]+)\s*(GB|MB)/i);
+  const packSizeMatch = desc.match(/📦\s*([\d.]+)\s*(GB|MB)/i);
+  const sizeMatch = fileSizeMatch || packSizeMatch;
+  return {
+    langs: parseLanguages(langText),
+    audioLangs: parseAudioLanguages(langText, cleanTitle(filename)),
+    channels: parseChannels([filename, audioLine].filter(Boolean).join('\n')),
+    resolution: parseResolution(name) ?? parseResolution(filename),
+    seeders: parseSeeders(desc),
+    size: sizeMatch
+      ? { value: parseFloat(sizeMatch[1]), unit: sizeMatch[2].toUpperCase() }
+      : (stream.behaviorHints && stream.behaviorHints.videoSize
+        ? { value: stream.behaviorHints.videoSize / 1e9, unit: 'GB' } : null),
+    audio: findTags(tagText, AUDIO_TAGS),
+    visual: findTags(tagText, VISUAL_TAGS),
+    encode: findTags(tagText, ENCODE_TAGS),
+    group: parseReleaseGroup(filename, cleanTitle(filename)),
+    duration: parseDuration(filename),
+    ready: null,
+    debrid: null,
+    displayTitle: cleanTitle(filename),
+    // tierLine carries CAM/TeleCine tokens the filename may lack
+    // ("💿 CAM" over a clean-looking filename) — isCam reads rawText.
+    rawText: [filename, tierLine].filter(Boolean).join('\n'),
+  };
+}
+
 const PARSERS = {
   torrentio: parseTorrentioLike,
+  torz: parseTorz,
   comet: parseTorrentioLike, // same line-anchored shape (§7.3)
   // TorrentsDB (v1.7.4) is a Torrentio fork — identical title shape
   // ("name\n👤 N 💾 X GB ⚙️ provider" + behaviorHints.filename).
@@ -838,12 +888,15 @@ function isExpiredSignedUrl(url, nowMs) {
 // phone bhi): torrents first, then direct HTTP links (HdHub, then
 // PenguPlay). v1.7.4 adds two torrent sources inside the torrent
 // block: Torrentio > Meteor > TorrentsDB > Comet > HdHub >
-// PenguPlay. Ranked after language (and resolution), so
-// Hindi-first and 1080p/720p-first still hold; within the same
-// language + resolution, the best torrent tops the list.
-const SOURCE_RANK = { torrentio: 0, meteor: 1, torrentsdb: 2, comet: 3, hdhub: 4, penguplay: 5 };
+// PenguPlay. v1.7.8 inserts Torz at #2 (Reddit ranks it above
+// Meteor; Torrentio stays top for Hindi coverage): Torrentio >
+// Torz > Meteor > TorrentsDB > Comet > HdHub > PenguPlay. Ranked
+// after language (and resolution), so Hindi-first and
+// 1080p/720p-first still hold; within the same language +
+// resolution, the best torrent tops the list.
+const SOURCE_RANK = { torrentio: 0, torz: 1, meteor: 2, torrentsdb: 3, comet: 4, hdhub: 5, penguplay: 6 };
 function sourceRank(source) {
-  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 6;
+  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 7;
 }
 
 // Host rank (v1.6.5, kept in v1.6.8): HdHub serves one file
@@ -1164,7 +1217,7 @@ function resLabel(res) {
 // example shows "DD+ 5.1" for a stream that also carries AAC),
 // release groups, bitrates (192Kbps), ESub/ORG/HQ/TRUE/LiNE/HC junk,
 // the filename's rounded size (the 💾 size is authoritative).
-const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', comet: 'Comet', meteor: 'Meteor', torrentsdb: 'TorrentsDB' };
+const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', torz: 'Torz', comet: 'Comet', meteor: 'Meteor', torrentsdb: 'TorrentsDB' };
 function formatStream(p, index) {
   const s = p.raw;
   const res = resLabel(p.resolution);

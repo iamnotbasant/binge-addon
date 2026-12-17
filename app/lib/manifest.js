@@ -1,7 +1,7 @@
 // Binge Addon — manifest definition (design §6.1, §6.4).
-// 18 catalogs (v1.5.7 — was 17; Indian TV & Reality Shows added for
-// broadcast TV like Bigg Boss, which the v1.4 TV filter keeps out of
-// every series row). Movie+series pairs adjacent, then watchable rows
+// 20 catalogs (v1.7.8 — was 18; Hindi Dubbed movie+series rows
+// added, Reddit Indian-addon threads asked for them explicitly).
+// Movie+series pairs adjacent, then watchable rows
 // reorder — Nuvio opens on watchable rows, not on titles with no
 // streams yet). Manifest must stringify < 8 KB.
 //
@@ -47,6 +47,12 @@ function catalogs() {
   push('latest-indian-ott-movie', 'Latest Indian Movies — OTT Ready', 'movie');
   // #5 Latest Indian Web Series (series only)
   push('latest-indian-series-series', 'Latest Indian Web Series', 'series');
+  // Hindi Dubbed (v1.7.8, Reddit research 17 Dec 2026 — Indian-addon
+  // threads explicitly asked Hindi Dubbed + Hindi Dubbed Series):
+  // popular non-Hindi titles streaming in India with a Hindi audio
+  // track on TMDB (spoken_languages signal, see builder).
+  push('hindi-dubbed-movie', 'Hindi Dubbed Movies', 'movie');
+  push('hindi-dubbed-series', 'Hindi Dubbed Series', 'series');
   // #5b Indian TV & Reality Shows (series only, v1.5.7, basant 19 Nov
   // 2026) — the home for broadcast TV: Bigg Boss, Indian Idol, KBC,
   // Kapil Sharma Show, daily soaps. Bypasses the v1.4 TV filter by
@@ -76,10 +82,10 @@ function catalogs() {
 
 const MANIFEST = {
   id: 'com.bharatstreams',
-  version: '1.7.4',
+  version: '1.7.8',
   name: 'Binge Addon',
   description:
-    'Free Hindi-first Indian catalogs and streams. Trending India + Worldwide, New Releases — India + Worldwide, India Buzzing Now, Fresh Digital Drops, Latest Indian Movies & Web Series, Indian TV & Reality Shows, Releasing Next 30 Days, Big Announcements, Returning Soon and Now in Theatres, with Hindi 1080p streams first. This product uses the TMDB API but is not endorsed or certified by TMDB.',
+    'Free Hindi-first Indian catalogs and streams. Trending India + Worldwide, New Releases — India + Worldwide, India Buzzing Now, Fresh Digital Drops, Latest Indian Movies & Web Series, Hindi Dubbed Movies & Series, Indian TV & Reality Shows, Releasing Next 30 Days, Big Announcements, Returning Soon and Now in Theatres, with Hindi 1080p streams first. This product uses the TMDB API but is not endorsed or certified by TMDB.',
   resources: [
     'catalog',
     { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt'] },

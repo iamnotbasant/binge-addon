@@ -20,9 +20,9 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.4', 'manifest version 1.7.4');
+eq(MANIFEST.version, '1.7.8', 'manifest version 1.7.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
-eq(catalogs().length, 18, '18 catalogs');
+eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
 console.log('(1) pickLogo priority');
 const L = (lang, path) => ({ iso_639_1: lang, file_path: path });

@@ -170,15 +170,15 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // ---------------------------------------------------------------------------
   console.log('=== 3. Manifest (search extra) ===');
   {
-    eq(MANIFEST.version, '1.7.4', 'manifest version 1.6.1');
-    eq(catalogs().length, 18, '18 catalogs');
+    eq(MANIFEST.version, '1.7.8', 'manifest version 1.6.1');
+    eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
     check(catalogs().every((c) => Array.isArray(c.extra) && c.extra.length === 1
       && c.extra[0].name === 'search' && c.extra[0].isRequired === false),
-    'ALL 18 catalogs carry extra [{ name: "search", isRequired: false }]');
+    'ALL 20 catalogs carry extra [{ name: "search", isRequired: false }]');
     const bytes = Buffer.byteLength(JSON.stringify(MANIFEST));
     check(bytes < 8192, `manifest stringifies to ${bytes} bytes (< 8 KB)`);
     const eff = effectiveCatalogs(defaultConfig());
-    eq(eff.length, 18, 'effectiveCatalogs (served manifest path) still 18');
+    eq(eff.length, 20, 'effectiveCatalogs (served manifest path) still 20');
     check(eff.every((c) => c.extra && c.extra[0].name === 'search' && c.extra[0].isRequired === false),
       'effectiveCatalogs carries the search extra through (not stripped)');
   }

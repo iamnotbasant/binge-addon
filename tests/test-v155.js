@@ -52,7 +52,8 @@ const EXPECTED_ORDER = [
   'india-buzzing-now-movie', 'india-buzzing-now-series',
   'global-trending-movie', 'global-trending-series',
   'fresh-digital-drops-movie', 'latest-indian-ott-movie',
-  'latest-indian-series-series', 'indian-tv-reality-series',
+  'latest-indian-series-series', 'hindi-dubbed-movie', 'hindi-dubbed-series',
+  'indian-tv-reality-series',
   'releasing-next-30-days-movie', 'releasing-next-30-days-series',
   'big-announcements-movie', 'big-announcements-series',
   'returning-soon-series', 'now-in-theatres-movie',
@@ -64,8 +65,8 @@ const EXPECTED_ORDER = [
 console.log('=== 0. Manifest + config (12 rows removed) ===');
 {
   const list = catalogs();
-  eq(MANIFEST.version, '1.7.4', 'manifest version 1.6.1');
-  eq(list.length, 18, '18 catalogs (17 + Indian TV & Reality Shows)');
+  eq(MANIFEST.version, '1.7.8', 'manifest version 1.6.1');
+  eq(list.length, 20, '20 catalogs (v1.7.8: + Hindi Dubbed movie/series)');
   eq(JSON.stringify(list.map((c) => c.id)), JSON.stringify(EXPECTED_ORDER), 'exact final order (watchable first, upcoming last)');
   check(REMOVED_IDS.every((id) => !list.some((c) => c.id === id)), 'all 12 removed ids gone from manifest');
   check(list.every((c) => c.extra && c.extra[0].name === 'search'), 'all remaining rows still carry the search extra');
@@ -74,13 +75,13 @@ console.log('=== 0. Manifest + config (12 rows removed) ===');
   eq(list.find((c) => c.id === 'big-announcements-series').name, `Big Announcements ${y}–${y + 1}`, 'big-announcements series name is dynamic currentYear–nextYear');
   const last6 = list.slice(-6).map((c) => c.id);
   eq(JSON.stringify(last6), JSON.stringify(['releasing-next-30-days-movie', 'releasing-next-30-days-series', 'big-announcements-movie', 'big-announcements-series', 'returning-soon-series', 'now-in-theatres-movie']), 'upcoming rows last, relative order kept');
-  eq(list[11].id, 'indian-tv-reality-series', 'last watchable row is Indian TV & Reality Shows');
+  eq(list[13].id, 'indian-tv-reality-series', 'last watchable row is Indian TV & Reality Shows (v1.7.8: Hindi Dubbed rows sit before it)');
   const cfg = defaultConfig();
-  eq(Object.keys(cfg.catalogs).length, 18, 'config carries 18 catalogs');
+  eq(Object.keys(cfg.catalogs).length, 20, 'config carries 20 catalogs');
   check(REMOVED_IDS.every((id) => !(id in cfg.catalogs)), 'removed ids gone from config catalogs');
   check(REMOVED_KNOBS.every((k) => !(k in cfg.knobs)), 'removed knobs gone from config defaults');
   const eff = effectiveCatalogs(cfg);
-  eq(eff.length, 18, 'effectiveCatalogs still 18');
+  eq(eff.length, 20, 'effectiveCatalogs still 20');
   eq(JSON.stringify(eff.map((c) => c.id)), JSON.stringify(EXPECTED_ORDER), 'effectiveCatalogs order matches');
   eq(eff.find((c) => c.id === 'big-announcements-movie').name, `Big Announcements ${y}–${y + 1}`, 'effectiveCatalogs big name is dynamic even with a stored stale name');
 }

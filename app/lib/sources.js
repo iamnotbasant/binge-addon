@@ -1,10 +1,12 @@
 // Binge Addon — stream fan-out (design §7.1).
-// Sources: Torrentio + Meteor + TorrentsDB + Comet (torrents) +
-// HdHub + PenguPlay (direct HTTP; v1.6.7, only when PENGUPLAY_URL
-// is set — basant's personal account URL, env-only, never in the
-// repo). Meteor/TorrentsDB added v1.7.4 (17 Dec 2026, live-probed:
-// Meteor Dangal 235 rows/81 Hindi, TorrentsDB ~1.5 s). MediaFusion
-// DROPPED (see DEPLOY.md).
+// Sources: Torrentio + Torz + Meteor + TorrentsDB + Comet
+// (torrents) + HdHub + PenguPlay (direct HTTP; v1.6.7, only when
+// PENGUPLAY_URL is set — basant's personal account URL, env-only,
+// never in the repo). Meteor/TorrentsDB added v1.7.4 (17 Dec 2026,
+// live-probed: Meteor Dangal 235 rows/81 Hindi, TorrentsDB ~1.5 s).
+// Torz added v1.7.8 (Reddit research: best free scraper; P2P store
+// config in the path, no debrid key — live-probed Dangal 41 rows/
+// 1.7 s). MediaFusion DROPPED (see DEPLOY.md).
 // Per-source timeout 3.5 s, hard overall deadline ~7 s returning
 // partials, plus v1.7.4 early-return once enough good streams are
 // in (see earlyReturnReady). A failing source never fails the whole
@@ -25,6 +27,9 @@ const HDHUB_CONFIG =
 
 const SOURCES = [
   { name: 'torrentio', base: 'https://torrentio.strem.fun' },
+  // Torz P2P config: base64({"stores":[{"c":"p2p","t":""}]}) — the
+  // experimental P2P store, no debrid token (verified live v1.7.8).
+  { name: 'torz', base: 'https://stremthru.13377001.xyz/stremio/torz/eyJzdG9yZXMiOlt7ImMiOiJwMnAiLCJ0IjoiIn1dfQ==' },
   { name: 'meteor', base: 'https://meteorfortheweebs.midnightignite.me' },
   { name: 'torrentsdb', base: 'https://torrentsdb.com' },
   { name: 'comet', base: 'https://comet.elfhosted.com' },
@@ -130,7 +135,7 @@ async function fetchSource(source, type, id, opts = {}) {
 // sources. Never early-returns on English-only/CAM-only lists —
 // those wait for all sources or the 7 s deadline, so a slow source
 // carrying the only Hindi rows is never cut off.
-const TORRENT_SOURCES = new Set(['torrentio', 'meteor', 'torrentsdb', 'comet']);
+const TORRENT_SOURCES = new Set(['torrentio', 'torz', 'meteor', 'torrentsdb', 'comet']);
 const EARLY_MIN_SETTLED = 2;
 const EARLY_MIN_HINDI_CLEAN = 8;
 function earlyReturnReady(collected) {
@@ -186,7 +191,7 @@ async function fetchAllStreams(type, id, opts = {}) {
   return collected;
 }
 
-module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN };
+module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthCheckDemote, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN };
 
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same
@@ -261,4 +266,81 @@ function mergeStreamResults(results, cap, cmps) {
   const mergedCam = mergeDuplicates(dedupedCam);
   if (mergedCam.merged) console.log(`[binge-addon] mergeStreamResults: merged ${mergedCam.merged} duplicate CAM rows`);
   return { parsed: mergedCam.list.slice(0, cap), usedCam: true };
+}
+
+// Top-stream health-check (v1.7.8, basant's standing ask since
+// 13 Dec 2026: "working stream sabse upper jaye or not working
+// nhi"; Reddit research 17 Dec: health-check before the list
+// populates). After merge+sort, the top HEALTH_TOP_N direct-HTTP
+// rows (HdHub/PenguPlay — torrents carry no URL to probe) are
+// probed in parallel: HEAD first, range GET (bytes=0-0) fallback
+// when HEAD answers 405/403 (some hosts refuse HEAD but serve the
+// file). FAIL-OPEN: only a definitive 404/410/5xx demotes; timeouts,
+// 403s and network errors keep rank (a host blocking probes is not
+// a dead link). Demoted rows move below every non-demoted row,
+// relative order kept — demoted, never dropped (hubcloud precedent).
+// Whole check is budget-capped (HEALTH_BUDGET_MS) so it cannot undo
+// the v1.7.4 early-return speed; the 240 s stream edge-cache caches
+// the result with the list. opts.fetchFn is injectable for tests.
+const HEALTH_TOP_N = 5;
+const HEALTH_BUDGET_MS = 800;
+const HEALTH_SOURCES = new Set(['hdhub', 'penguplay']);
+async function probeUrl(url, headers, fetchFn, deadlineMs) {
+  const attempt = async (method, extraHeaders) => {
+    const remaining = deadlineMs - Date.now();
+    if (remaining <= 0) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remaining);
+    try {
+      const res = await fetchFn(url, {
+        method,
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: { 'User-Agent': 'BingeAddon/1.0.1 (Stremio addon)', ...headers, ...extraHeaders },
+      });
+      // Drain/cancel the body so the socket frees immediately — a
+      // range GET that ignores Range would otherwise stream the file.
+      if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});
+      return res.status;
+    } catch (e) {
+      return null; // timeout / network — fail-open
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let status = await attempt('HEAD', {});
+  if (status === 405 || status === 403) {
+    const getStatus = await attempt('GET', { Range: 'bytes=0-0' });
+    if (getStatus !== null) status = getStatus;
+  }
+  return status;
+}
+async function healthCheckDemote(parsed, opts = {}) {
+  const fetchFn = opts.fetchFn || fetch;
+  const budgetMs = typeof opts.budgetMs === 'number' ? opts.budgetMs : HEALTH_BUDGET_MS;
+  const topN = typeof opts.topN === 'number' ? opts.topN : HEALTH_TOP_N;
+  const candidates = [];
+  for (const p of parsed || []) {
+    if (candidates.length >= topN) break;
+    if (HEALTH_SOURCES.has(p.source) && p.raw && typeof p.raw.url === 'string' && p.raw.url) {
+      candidates.push(p);
+    }
+  }
+  if (!candidates.length) return { parsed, demoted: 0 };
+  const deadlineMs = Date.now() + budgetMs;
+  const verdicts = await Promise.all(candidates.map(async (p) => {
+    const proxyHeaders = (p.raw.behaviorHints && p.raw.behaviorHints.proxyHeaders
+      && p.raw.behaviorHints.proxyHeaders.request) || {};
+    const status = await probeUrl(p.raw.url, proxyHeaders, fetchFn, deadlineMs);
+    const dead = status === 404 || status === 410 || (status !== null && status >= 500);
+    return { p, status, dead };
+  }));
+  const deadSet = new Set(verdicts.filter((v) => v.dead).map((v) => v.p));
+  if (!deadSet.size) return { parsed, demoted: 0 };
+  for (const v of verdicts) {
+    if (v.dead) console.log(`[binge-addon] health-check: demoting ${v.p.source} row (HTTP ${v.status}) "${v.p.displayTitle || ''}"`);
+  }
+  const alive = parsed.filter((p) => !deadSet.has(p));
+  const dead = parsed.filter((p) => deadSet.has(p));
+  return { parsed: [...alive, ...dead], demoted: dead.length };
 }
