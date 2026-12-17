@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -104,7 +104,16 @@ builder.defineStreamHandler(async ({ type, id }) => {
   // final merged list, so numbering always matches what basant sees.
   const streams = parsed.map((p, i) => formatStream(p, i));
   console.log(`[binge-addon] stream ${type}/${id} profile=${profileId}: returning ${streams.length} ${usedCam ? 'CAM fallback' : 'clean'} streams`);
-  return { streams };
+  // v1.7.1 (basant, 17 Dec 2026: detail page "bahut load le raha
+  // hai"): stream lists are edge-cached 4 min per title+profile, so
+  // reopening a title (or Play after browsing) is instant instead of
+  // re-running the ~4 s four-source fan-out. Links stay valid for
+  // hours (expired ones are dropped at fetch time); the only lag is
+  // dashboard toggles taking up to 4 min to show. Empty lists cache
+  // 1 min so a fresh release's streams appear quickly.
+  return streams.length
+    ? { streams, cacheMaxAge: 240, staleRevalidate: 600, staleError: 600 }
+    : { streams, cacheMaxAge: 60, staleError: 60 };
 });
 
 // --- Meta handler (v2.1.0, fallbacks v1.1.9 + v1.2.0): resolves tt id

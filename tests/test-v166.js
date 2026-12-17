@@ -74,7 +74,7 @@ const mkCam = (seeders, sizeGb, tag) => ({
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.0', 'manifest version 1.7.0');
+eq(MANIFEST.version, '1.7.1', 'manifest version 1.7.1');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 18, '18 catalogs');
 
