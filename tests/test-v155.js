@@ -65,7 +65,7 @@ const EXPECTED_ORDER = [
 console.log('=== 0. Manifest + config (12 rows removed) ===');
 {
   const list = catalogs();
-  eq(MANIFEST.version, '1.7.8', 'manifest version 1.6.1');
+  eq(MANIFEST.version, '1.7.9', 'manifest version 1.6.1');
   eq(list.length, 20, '20 catalogs (v1.7.8: + Hindi Dubbed movie/series)');
   eq(JSON.stringify(list.map((c) => c.id)), JSON.stringify(EXPECTED_ORDER), 'exact final order (watchable first, upcoming last)');
   check(REMOVED_IDS.every((id) => !list.some((c) => c.id === id)), 'all 12 removed ids gone from manifest');

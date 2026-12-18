@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.7.8';
+const VERSION = '1.7.9';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -87,6 +87,7 @@ builder.defineStreamHandler(async ({ type, id }) => {
     if (cfg.streams.torrentsdb === false) disabled.add('torrentsdb');
     if (cfg.streams.comet === false) disabled.add('comet');
     if (cfg.streams.hdhub === false) disabled.add('hdhub');
+    if (cfg.streams.pencari === false) disabled.add('pencari');
     if (cfg.streams.penguplay === false) disabled.add('penguplay');
   }
   // v1.2.7: per-profile ceiling from profiles.json. The legacy

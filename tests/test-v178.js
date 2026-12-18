@@ -39,11 +39,11 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.7.8', 'manifest version 1.7.8');
+eq(MANIFEST.version, '1.7.9', 'manifest version 1.7.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
-eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub',
-  'static sources include torz at #2');
+eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
+  'static sources include torz at #2 (v1.7.9: pencari appended)');
 check(SOURCES.find((s) => s.name === 'torz').base.includes('stremthru.13377001.xyz/stremio/torz/'),
   'torz base is the public StremThru instance with P2P config');
 const cfg = defaultConfig();

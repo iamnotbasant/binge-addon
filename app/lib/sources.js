@@ -34,6 +34,10 @@ const SOURCES = [
   { name: 'torrentsdb', base: 'https://torrentsdb.com' },
   { name: 'comet', base: 'https://comet.elfhosted.com' },
   { name: 'hdhub', base: `https://hdhub.thevolecitor.qzz.io/${HDHUB_CONFIG}` },
+  // PencariMovie shared instance (v1.7.9): Telegram-hosted direct
+  // HTTP links, no account/key. Cold first-hit can exceed the 3.5 s
+  // timeout; warm ~1.2 s (probed 18 Dec 2026).
+  { name: 'pencari', base: 'https://stream1.pencarimovie.com' },
 ];
 
 // PenguPlay's base carries basant's personal auth token, so it comes
@@ -284,7 +288,7 @@ function mergeStreamResults(results, cap, cmps) {
 // the result with the list. opts.fetchFn is injectable for tests.
 const HEALTH_TOP_N = 5;
 const HEALTH_BUDGET_MS = 800;
-const HEALTH_SOURCES = new Set(['hdhub', 'penguplay']);
+const HEALTH_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 async function probeUrl(url, headers, fetchFn, deadlineMs) {
   const attempt = async (method, extraHeaders) => {
     const remaining = deadlineMs - Date.now();

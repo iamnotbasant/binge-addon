@@ -33,11 +33,11 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.7.8', 'manifest version 1.7.8');
+eq(MANIFEST.version, '1.7.9', 'manifest version 1.7.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
-eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub',
-  'static sources include meteor + torrentsdb (v1.7.8: torz inserted at #2)');
+eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
+  'static sources include meteor + torrentsdb (v1.7.8: torz at #2; v1.7.9: pencari appended)');
 const cfg = defaultConfig();
 check(cfg.streams.meteor === true && cfg.streams.torrentsdb === true,
   'dashboard config defaults meteor/torrentsdb on');

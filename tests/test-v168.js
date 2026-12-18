@@ -33,7 +33,7 @@ const cmp = (a, b) => compareWithProfile(a, b, DEFAULT_PROFILES.desktop);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.7.8', 'manifest version 1.7.8');
+eq(MANIFEST.version, '1.7.9', 'manifest version 1.7.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 

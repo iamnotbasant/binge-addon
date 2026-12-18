@@ -669,6 +669,50 @@ function parseTorz(stream) {
   };
 }
 
+// PencariMovie (v1.7.9, Reddit r/nuvioaddons "Telegram Movie
+// Finder" 17 Dec 2026; basant approved read-only data check 18 Dec):
+// Telegram-hosted files as direct HTTP links from the shared
+// instance stream1.pencarimovie.com. Live probe 18 Dec: Dangal 101
+// rows/53 Hindi-signal, Ramayana 27/8, Jailer 2 11/2, Dhindora
+// S02E05 none; warm 1.1-1.5 s (cold first-hit up to ~6.5 s — the
+// 3.5 s per-source timeout + early-return cover that). Name is
+// "PencariMovie 1080p" (own res label) or "PencariMovie Direct"
+// (no label — filename decides). Description: filename line, then
+// "💾 3.3 GB • ⚡ Telegram • BluRay • HEVC • DDP", optional "💬
+// 🇬🇧 English / 🇮🇳 Hindi" SUBTITLE line — never audio. Languages
+// from the filename only; no signal = unknown (kept, ranked last).
+// First row is a no-url "help us index" placeholder — dropped as
+// unplayable by the pipeline.
+function parsePencari(stream) {
+  const desc = stream.description || '';
+  const name = stream.name || '';
+  const lines = desc.split('\n').map((l) => l.trim()).filter(Boolean);
+  const filename = (stream.behaviorHints && stream.behaviorHints.filename) || lines[0] || '';
+  const specLine = lines.find((l) => l.includes('💾')) || '';
+  const sizeMatch = desc.match(/💾\s*([\d.]+)\s*(GB|MB)/i);
+  const tagText = [filename, specLine].filter(Boolean).join('\n');
+  return {
+    langs: parseLanguages(filename),
+    audioLangs: parseAudioLanguages(filename, cleanTitle(filename)),
+    channels: parseChannels(filename),
+    resolution: parseResolution(name) ?? parseResolution(filename),
+    seeders: null, // direct HTTP links carry no seeders
+    size: sizeMatch
+      ? { value: parseFloat(sizeMatch[1]), unit: sizeMatch[2].toUpperCase() }
+      : (stream.behaviorHints && stream.behaviorHints.videoSize
+        ? { value: stream.behaviorHints.videoSize / 1e9, unit: 'GB' } : null),
+    audio: findTags(tagText, AUDIO_TAGS),
+    visual: findTags(tagText, VISUAL_TAGS),
+    encode: findTags(tagText, ENCODE_TAGS),
+    group: parseReleaseGroup(filename, cleanTitle(filename)),
+    duration: parseDuration(filename),
+    ready: null,
+    debrid: null,
+    displayTitle: cleanTitle(filename),
+    rawText: filename,
+  };
+}
+
 const PARSERS = {
   torrentio: parseTorrentioLike,
   torz: parseTorz,
@@ -679,6 +723,7 @@ const PARSERS = {
   meteor: parseMeteor,
   hdhub: parseHdHub,
   penguplay: parsePenguPlay,
+  pencari: parsePencari,
 };
 
 function firstLine(text) {
@@ -894,9 +939,9 @@ function isExpiredSignedUrl(url, nowMs) {
 // after language (and resolution), so Hindi-first and
 // 1080p/720p-first still hold; within the same language +
 // resolution, the best torrent tops the list.
-const SOURCE_RANK = { torrentio: 0, torz: 1, meteor: 2, torrentsdb: 3, comet: 4, hdhub: 5, penguplay: 6 };
+const SOURCE_RANK = { torrentio: 0, torz: 1, meteor: 2, torrentsdb: 3, comet: 4, hdhub: 5, pencari: 6, penguplay: 7 };
 function sourceRank(source) {
-  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 7;
+  return SOURCE_RANK[source] !== undefined ? SOURCE_RANK[source] : 8;
 }
 
 // Host rank (v1.6.5, kept in v1.6.8): HdHub serves one file
@@ -1217,7 +1262,7 @@ function resLabel(res) {
 // example shows "DD+ 5.1" for a stream that also carries AAC),
 // release groups, bitrates (192Kbps), ESub/ORG/HQ/TRUE/LiNE/HC junk,
 // the filename's rounded size (the 💾 size is authoritative).
-const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', torz: 'Torz', comet: 'Comet', meteor: 'Meteor', torrentsdb: 'TorrentsDB' };
+const SOURCE_LABEL = { hdhub: 'HdHub', penguplay: 'PenguPlay', torrentio: 'Torrentio', torz: 'Torz', comet: 'Comet', meteor: 'Meteor', torrentsdb: 'TorrentsDB', pencari: 'PencariMovie' };
 function formatStream(p, index) {
   const s = p.raw;
   const res = resLabel(p.resolution);
