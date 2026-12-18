@@ -33,7 +33,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.7.9', 'manifest version 1.7.9');
+eq(MANIFEST.version, '1.8.0', 'manifest version 1.8.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -193,10 +193,16 @@ console.log('(4) early-return conditions');
   eq(earlyReturnReady([]), false, 'nothing settled → wait');
   eq(earlyReturnReady([res('torrentsdb', Array.from({ length: 20 }, hindiRow))]),
     false, 'only 1 source settled → wait');
+  // v1.8.0: direct-HTTP condition — torrent-only quota no longer
+  // early-returns while direct sources are pending (see
+  // test-v180.js); the two cases below now pass an active list
+  // with direct sources disabled to keep testing the v1.7.4
+  // conditions in isolation.
+  const torrentOnlyActive = ['torrentio', 'torz', 'meteor', 'torrentsdb', 'comet'];
   eq(earlyReturnReady([
     res('torrentsdb', Array.from({ length: 5 }, hindiRow)),
     res('meteor', Array.from({ length: 5 }, hindiRow)),
-  ]), true, '2 torrent sources + 10 Hindi clean → early-return');
+  ], torrentOnlyActive), true, '2 torrent sources + 10 Hindi clean → early-return (direct disabled, v1.8.0)');
   eq(earlyReturnReady([
     res('torrentsdb', Array.from({ length: 3 }, hindiRow)),
     res('hdhub', Array.from({ length: 3 }, hindiRow)),
@@ -212,7 +218,7 @@ console.log('(4) early-return conditions');
   eq(earlyReturnReady([
     res('comet', []),
     res('meteor', Array.from({ length: 9 }, hindiRow)),
-  ]), true, 'comet empty + meteor 9 Hindi → early-return');
+  ], torrentOnlyActive), true, 'comet empty + meteor 9 Hindi → early-return (direct disabled, v1.8.0)');
 }
 
 console.log(fail === 0 ? 'RESULT: ALL CHECKS PASS' : `RESULT: ${fail} CHECK(S) FAILED`);

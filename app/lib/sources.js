@@ -136,16 +136,42 @@ async function fetchSource(source, type, id, opts = {}) {
 // ALL must hold: (a) ≥2 enabled sources settled, (b) ≥1 torrent
 // source settled WITH kept streams (torrent-top order needs a real
 // torrent block), (c) ≥8 kept clean Hindi streams across settled
-// sources. Never early-returns on English-only/CAM-only lists —
+// sources, (d) v1.8.0: ≥2 direct-HTTP sources settled (see below).
+// Never early-returns on English-only/CAM-only lists —
 // those wait for all sources or the 7 s deadline, so a slow source
 // carrying the only Hindi rows is never cut off.
+//
+// (d) Direct-HTTP condition (v1.8.0, basant 18 Dec 2026 "Karo add"):
+// PencariMovie (v1.7.9) probed 53 Hindi rows on Dangal yet never
+// appeared live — fast torrents met the quota before any direct
+// source settled. Basant wants direct-link rows (PencariMovie /
+// HdHub / PenguPlay) visible in the list, not just torrent backup
+// depth, and accepted a slightly slower list for it. So early-
+// return also waits until ≥2 enabled direct sources have SETTLED
+// (answered, failed, or timed out — kept streams not required, so
+// a dead direct source can only delay the list to its own 3.5 s
+// timeout, never hang it). Two, not one: live check 18 Dec showed
+// HdHub (~0.9 s) always settles first and satisfied a ≥1 rule
+// before PencariMovie (~1.4–1.9 s) answered — its rows still never
+// appeared. Waived down to however many direct sources are
+// enabled (0 enabled = condition off). Cost when direct sources
+// are slow: ~0.5–1.5 s extra, still far under the old ~4 s
+// wait-for-all.
 const TORRENT_SOURCES = new Set(['torrentio', 'torz', 'meteor', 'torrentsdb', 'comet']);
+const DIRECT_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 const EARLY_MIN_SETTLED = 2;
 const EARLY_MIN_HINDI_CLEAN = 8;
-function earlyReturnReady(collected) {
+function earlyReturnReady(collected, activeNames) {
   if (!collected || collected.length < EARLY_MIN_SETTLED) return false;
   const torrentIn = collected.some((r) => TORRENT_SOURCES.has(r.name) && r.streams && r.streams.length > 0);
   if (!torrentIn) return false;
+  // Default (no active list supplied): assume direct sources are
+  // enabled, so the v1.8.0 condition applies — production always
+  // passes the real active list.
+  const active = activeNames || [...TORRENT_SOURCES, ...DIRECT_SOURCES];
+  const directNeeded = Math.min(2, active.filter((n) => DIRECT_SOURCES.has(n)).length);
+  const directSettled = collected.filter((r) => DIRECT_SOURCES.has(r.name)).length;
+  if (directSettled < directNeeded) return false;
   let hindi = 0;
   for (const r of collected) {
     for (const p of r.streams || []) {
@@ -172,13 +198,14 @@ async function fetchAllStreams(type, id, opts = {}) {
     else if (isBlocked(s.name)) console.log(`[binge-addon] source=${s.name} skipped (circuit-breaker)`);
   }
   const collected = [];
+  const activeNames = active.map((s) => s.name);
   let early = false;
   let wake;
   const earlySignal = new Promise((resolve) => { wake = resolve; });
   const pending = active.map((s) =>
     fetchSource(s, type, id, opts).then((r) => {
       collected.push(r);
-      if (!early && collected.length < active.length && earlyReturnReady(collected)) {
+      if (!early && collected.length < active.length && earlyReturnReady(collected, activeNames)) {
         early = true;
         wake();
       }
