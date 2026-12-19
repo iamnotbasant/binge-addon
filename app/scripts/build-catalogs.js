@@ -610,6 +610,72 @@ function hasHindiDub(detail) {
   return (detail.spoken_languages || []).some((l) => l && l.iso_639_1 === 'hi');
 }
 
+// v1.8.1 Hindi Dubbed fix (basant, 19 Dec 2026): the v1.7.8 rows
+// shipped EMPTY in every rebuild since 17 Dec — TMDB spoken_languages
+// lists the ORIGINAL production languages, so a Hindi dub track is
+// almost never in it and hasHindiDub alone kept 0 of ~60 scanned
+// candidates per row. (Not a Blob problem: rows read GitHub-first
+// since v1.6.1 and the bundle itself carried 0.) The signal is now
+// tiered, strongest first, discover (popularity) order kept inside
+// each tier:
+//   tier 0 — TMDB explicitly lists Hindi spoken (proven dub, rare)
+//   tier 1 — Indian-origin, non-Hindi original (South/regional
+//            titles streaming flatrate in India: Hindi dub is the
+//            norm on the major Indian OTTs)
+//   tier 2 — any other non-Hindi title streaming flatrate in India
+// The discover already restricts to watch_region=IN + flatrate major
+// OTTs, so every candidate is actually streamable in India; tiers
+// only decide which of them fill the row first. Pure, exported.
+function hindiDubTier(detail) {
+  if (!detail || detail.original_language === 'hi') return -1;
+  if (hasHindiDub(detail)) return 0;
+  if ((detail.origin_country || []).includes('IN')) return 1;
+  return 2;
+}
+
+// Collect one Hindi Dubbed row: scan up to maxPages of the flatrate-
+// India discover, resolve details (shared per-run cache), bucket by
+// hindiDubTier, fill ROW_CAP tier-first. Series keep the v1.4
+// TV-show filter. Returns { metas, tiers: [n0, n1, n2] } where tiers
+// counts what actually landed in the row.
+async function collectHindiDubbedRow(type, params, maxPages, key, idMap, cache, stats) {
+  const path = type === 'movie' ? '/discover/movie' : '/discover/tv';
+  const seen = new Set();
+  const buckets = [[], [], []];
+  for (let p = 1; p <= maxPages; p++) {
+    if (buckets[0].length + buckets[1].length >= ROW_CAP) break;
+    const page = await tmdb(path, key, { ...params, page: p });
+    const candidates = (page.results || [])
+      .filter((it) => it.original_language !== 'hi' && !seen.has(it.id));
+    if (!candidates.length) continue;
+    const made = await mapLimit(candidates, CONCURRENCY, async (item) => {
+      const res = type === 'movie'
+        ? await resolveMovieItem(item, key, idMap, cache)
+        : await resolveSeriesItem(item, key, idMap, cache);
+      if (!res.imdbId) { stats.excludedNoImdb++; return null; }
+      if (type === 'series') {
+        const reason = tvShowExcludeReason(res.detail);
+        if (reason) { noteTvShowExcluded(stats, res.detail, reason); return null; }
+      }
+      const tier = hindiDubTier(res.detail);
+      if (tier < 0) return null;
+      return { meta: toMeta(item, type, res.imdbId), tier };
+    });
+    for (let i = 0; i < candidates.length; i++) {
+      seen.add(candidates[i].id);
+      if (made[i]) buckets[made[i].tier].push(made[i].meta);
+    }
+  }
+  const metas = [...buckets[0], ...buckets[1], ...buckets[2]].slice(0, ROW_CAP);
+  const tiers = [0, 0, 0];
+  let left = metas.length;
+  for (let t = 0; t < 3 && left > 0; t++) {
+    tiers[t] = Math.min(buckets[t].length, left);
+    left -= tiers[t];
+  }
+  return { metas, tiers };
+}
+
 async function buildRows(type, key, idMap, stats, ctx) {
   const today = new Date();
   const todayStr = isoDate(today);
@@ -1132,17 +1198,13 @@ async function buildRows(type, key, idMap, stats, ctx) {
       dubParams.with_watch_monetization_types = 'flatrate';
       dubParams.with_watch_providers = ottProviders.join('|');
     }
-    const dubKept = [];
-    const seenDub = new Set();
-    for (let p = 1; p <= 3 && dubKept.length < ROW_CAP; p++) {
-      const page = await tmdb('/discover/movie', key, { ...dubParams, page: p });
-      const candidates = (page.results || []).filter((it) => it.original_language !== 'hi');
-      const kept = await addMovieDetailPage(candidates, seenDub, key, idMap, movieCache, stats, hasHindiDub);
-      dubKept.push(...kept.map((k) => k.meta));
-    }
-    rows['hindi-dubbed'] = dubKept.slice(0, ROW_CAP);
+    // v1.8.1: tiered fill (collectHindiDubbedRow) — hasHindiDub alone
+    // kept 0; scan 5 pages so tier 0/1 can fill before tier 2.
+    const dubMovie = await collectHindiDubbedRow('movie', dubParams, 5, key, idMap, movieCache, stats);
+    rows['hindi-dubbed'] = dubMovie.metas;
     stats.hindiDubbed = stats.hindiDubbed || {};
     stats.hindiDubbed.movie = rows['hindi-dubbed'].length;
+    stats.hindiDubbed.movieTiers = dubMovie.tiers;
 
     // --- #10 Now in Theatres (movie): TMDB /movie/now_playing,
     // region IN, vote_count>=10 (v2.0.1: was 1000), sort popularity
@@ -1196,10 +1258,14 @@ async function buildRows(type, key, idMap, stats, ctx) {
       dubSeriesParams.with_watch_monetization_types = 'flatrate';
       dubSeriesParams.with_watch_providers = dubOttProviders.join('|');
     }
-    rows['hindi-dubbed'] = await collectDiscoverRow('/discover/tv', dubSeriesParams,
-      ROW_CAP, SERIES_REFILL_PAGES_STANDARD, type, key, idMap, seriesCache, stats, hasHindiDub);
+    // v1.8.1: tiered fill, same as the movie row (hasHindiDub alone
+    // kept 0 series too).
+    const dubSeries = await collectHindiDubbedRow('series', dubSeriesParams,
+      SERIES_REFILL_PAGES_STANDARD, key, idMap, seriesCache, stats);
+    rows['hindi-dubbed'] = dubSeries.metas;
     stats.hindiDubbed = stats.hindiDubbed || {};
     stats.hindiDubbed.series = rows['hindi-dubbed'].length;
+    stats.hindiDubbed.seriesTiers = dubSeries.tiers;
 
     // --- #5b Indian TV & Reality Shows (series, v1.5.7, basant 19 Nov
     // 2026: "tv show bhi yehi add karo" — Bigg Boss jaise shows kahin
@@ -1900,4 +1966,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, buildRows, isIndianTitle, collectBuzz, resolveOttProviders, tvShowExcludeReason, applyTvRealityAnchor, latestSeasonPremiere, isFreshDate, hasHindiDub };
+module.exports = { main, buildRows, isIndianTitle, collectBuzz, resolveOttProviders, tvShowExcludeReason, applyTvRealityAnchor, latestSeasonPremiere, isFreshDate, hasHindiDub, hindiDubTier, collectHindiDubbedRow };

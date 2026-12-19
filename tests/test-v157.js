@@ -52,7 +52,7 @@ console.log('=== 0. Manifest + config ===');
 {
   const list = catalogs();
   eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged (no reinstall)');
-  eq(MANIFEST.version, '1.8.0', 'manifest version 1.6.1');
+  eq(MANIFEST.version, '1.8.1', 'manifest version 1.6.1');
   eq(list.length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   eq(list[10].id, 'latest-indian-series-series', 'row 11 = Latest Indian Web Series');
   // v1.7.8: Hindi Dubbed rows inserted at 11/12, pushing this row to 13.
