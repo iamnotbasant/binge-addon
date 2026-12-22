@@ -25,7 +25,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
+eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 
@@ -43,8 +43,8 @@ eq(earlyReturnReady([...torrentQuota, res('hdhub', Array.from({ length: 4 }, hin
   'only one direct settled (HdHub first, PencariMovie pending) → still wait');
 eq(earlyReturnReady([...torrentQuota,
   res('hdhub', Array.from({ length: 4 }, hindiRow)),
-  res('pencari', Array.from({ length: 4 }, hindiRow))], ALL), true,
-  'v1.9.0: PenguPlay pending but direct quota met → no PenguPlay-specific wait');
+  res('pencari', Array.from({ length: 4 }, hindiRow))], ALL), false,
+  'v1.9.2: PenguPlay pending → wait (all direct must settle so CAM rows are not cut)');
 eq(earlyReturnReady([...torrentQuota,
   res('hdhub', Array.from({ length: 4 }, hindiRow)),
   res('pencari', Array.from({ length: 4 }, hindiRow)),

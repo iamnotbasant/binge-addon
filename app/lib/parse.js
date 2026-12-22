@@ -231,6 +231,18 @@ function camKind(text) {
   return { kind: 'CAM', rank: 3 };
 }
 
+// Print version tag (v1.9.2, basant 22 Dec 2026: HdHub par
+// "Doomsday V3" likha hota hai, hamare yahan bhi "Version 3"
+// dikhe — latest print sabse upar). Matches V2/V3/v2/"Version 3"
+// as a standalone token; the lookbehind-free guard (v must not be
+// preceded by a letter/digit) keeps codecs out: x264/x265/HEVC/AV1
+// never match, nor does "Dolby Vision" (no digit). Returns the
+// number or null — never invented.
+function parsePrintVersion(text) {
+  const m = (text || '').match(/(?:^|[^A-Za-z0-9])v(?:er(?:sion)?)?[\s._-]*([1-9]\d?)(?!\d)/i);
+  return m ? parseInt(m[1], 10) : null;
+}
+
 // Language set from a block of text: flag emojis first, then word tokens.
 // Also recognises "Dual Audio"/"Multi" and bare "Original" qualifiers.
 function parseLanguages(text) {
@@ -879,6 +891,13 @@ function languageVerdict(langs) {
 // Language rank (§7.5 step 1).
 function languageRank(langs) {
   if (langs.has('hindi')) return 0;
+  // v1.9.2: bare "Multi"/"Dual" with no real language named ranks
+  // with Hindi — HdHub Indian prints label the file just "Multi"
+  // (Doomsday V3-HDTC Multi CLEAN) while the same files list
+  // Hindi+English elsewhere; rank 3 buried them below the cap.
+  // A dual/multi naming real drop-languages keeps rank 3 below.
+  const real = [...langs].filter((l) => !['dual', 'multi', 'original'].includes(l));
+  if ((langs.has('dual') || langs.has('multi')) && real.length === 0) return 0;
   if (langs.has('english') && ![...langs].some((l) => DROP_LANGS.has(l))) return 1;
   if (langs.has('english')) return 1; // English present in a mix
   if (langs.has('original') && ![...langs].some((l) => DROP_LANGS.has(l))) return 2;
@@ -992,6 +1011,7 @@ function processSourceStreams(sourceName, rawStreams, opts = {}) {
     const p = parse(s);
     p.source = sourceName;
     p.raw = s;
+    p.printVersion = parsePrintVersion(p.rawText);
     const resForCap = p.resolution === 1080.1 ? 1080 : p.resolution;
     if (resForCap !== null && resForCap !== undefined && resForCap > maxRes) { dropped.over1080++; continue; }
     // v1.2.7: a resolution the profile disables (not in its
@@ -1050,9 +1070,9 @@ function processSourceStreams(sourceName, rawStreams, opts = {}) {
   return { kept, cam, dropped };
 }
 
-// Best-first CAM order: camRank, then the normal clean ranking.
+// Best-first CAM order (v1.9.2: language > latest version >
+// print kind > clean ranking, inside compareParsed).
 function compareCam(a, b) {
-  if (a.camRank !== b.camRank) return a.camRank - b.camRank;
   return compareParsed(a, b);
 }
 
@@ -1206,6 +1226,29 @@ function streamScore(p, cfg) {
 }
 
 function compareWithProfile(a, b, cfg) {
+  // v1.9.2 CAM VISIBLE (basant 22 Dec 2026: "HDTC etc jo bhi hai
+  // sab kuch" dikhao, latest upar — reverses v1.1.2 CAM-hidden
+  // last-resort): CAM/HDTC rows are no longer hidden when clean
+  // rows exist. Order: language absolute first, then clean above
+  // CAM within the language, then within CAM class latest print
+  // first (Version 3 > Version 2 > none), then print kind
+  // (TeleCine > HDTS/HDTC > SCR > CAM), then the profile keys.
+  // CAM-only title: best CAM is #1 for autoplay. Living inside
+  // the comparator keeps merge sort + health re-sort consistent.
+  const langA = a.unknownLang ? 4 : languageRank(a.langs);
+  const langB = b.unknownLang ? 4 : languageRank(b.langs);
+  if (langA !== langB) return langA - langB;
+  const camA = a.isCam ? 1 : 0;
+  const camB = b.isCam ? 1 : 0;
+  if (camA !== camB) return camA - camB;
+  if (camA && camB) {
+    const verA = a.printVersion || 0;
+    const verB = b.printVersion || 0;
+    if (verA !== verB) return verB - verA; // latest print first
+    const rankA = a.camRank !== undefined ? a.camRank : 3;
+    const rankB = b.camRank !== undefined ? b.camRank : 3;
+    if (rankA !== rankB) return rankA - rankB;
+  }
   for (const key of cfg.keyOrder) {
     if (key === 'language') {
       const la = a.unknownLang ? 4 : languageRank(a.langs);
@@ -1265,7 +1308,8 @@ function compareWithProfile(a, b, cfg) {
 }
 
 function compareCamWithProfile(a, b, cfg) {
-  if (a.camRank !== b.camRank) return a.camRank - b.camRank;
+  // v1.9.2: CAM ordering (language > latest version > print kind >
+  // profile keys) lives inside compareWithProfile now.
   return compareWithProfile(a, b, cfg);
 }
 
@@ -1368,7 +1412,14 @@ function formatStream(p, index) {
   const audioPart = [langPart, codecPart].filter(Boolean).join(' | ');
 
   const lines = [];
-  if (qualityBits.length) lines.push(`Quality: ${qualityBits.join(' ')}`);
+  // v1.9.2: print version in the Quality line ("Quality: 1080p
+  // CAM HDTC · Version 3") — basant wants the HdHub-style V3 tag
+  // visible so the latest print is recognisable at a glance.
+  if (qualityBits.length) {
+    let q = `Quality: ${qualityBits.join(' ')}`;
+    if (p.printVersion) q += ` · Version ${p.printVersion}`;
+    lines.push(q);
+  }
   if (audioPart) lines.push(`Audio: ${audioPart}`);
   if (p.size) lines.push(`Size: ${p.size.value} ${p.size.unit}`);
   // v1.6.6: position + source as the last line ("Stream 1 · HdHub").
@@ -1422,7 +1473,7 @@ module.exports = {
   languageVerdict, languageRank, compareParsed, compareCam, sizeClass,
   qualityTier, compareWithProfile, compareCamWithProfile,
   tierRank, resolutionRankFor, sizeClassRank, streamScore,
-  camKind, processSourceStreams, dedupe, formatStream, cleanTitle, extractDisplayName,
+  camKind, parsePrintVersion, processSourceStreams, dedupe, formatStream, cleanTitle, extractDisplayName,
   extractBaseTitle,
 };
 

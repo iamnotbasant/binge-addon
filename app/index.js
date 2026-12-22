@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.9.0';
+const VERSION = '1.9.2';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -98,8 +98,8 @@ builder.defineStreamHandler(async ({ type, id }) => {
   let maxRes = prof.maxRes;
   if (profileId === 'desktop' && cfg.streams && cfg.streams.maxQuality === '720p') maxRes = 720;
   const results = await fetchAllStreams(type, id, { disabled, maxRes, profileCfg: prof });
-  // v1.1.2: CAM streams appear ONLY when zero clean streams survive
-  // across ALL sources (mergeStreamResults enforces the rule).
+  // v1.9.2: CAM/HDTC rows always show (clean above CAM within the
+  // language, latest print first within CAM — mergeStreamResults).
   const { parsed: mergedParsed, usedCam } = mergeStreamResults(results, STREAM_CAP, {
     compare: (a, b) => compareWithProfile(a, b, prof),
     compareCam: (a, b) => compareCamWithProfile(a, b, prof),
@@ -120,7 +120,7 @@ builder.defineStreamHandler(async ({ type, id }) => {
   // "Stream N · Source" — the index is the row's position in the
   // final merged list, so numbering always matches what basant sees.
   const streams = parsed.map((p, i) => formatStream(p, i));
-  console.log(`[binge-addon] stream ${type}/${id} profile=${profileId}: returning ${streams.length} ${usedCam ? 'CAM fallback' : 'clean'} streams`);
+  console.log(`[binge-addon] stream ${type}/${id} profile=${profileId}: returning ${streams.length} ${usedCam ? 'CAM-only' : 'clean+CAM'} streams`);
   // v1.7.1 (basant, 17 Dec 2026: detail page "bahut load le raha
   // hai"): stream lists are edge-cached 4 min per title+profile, so
   // reopening a title (or Play after browsing) is instant instead of

@@ -14,7 +14,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
-eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
+eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
 const desk = DEFAULT_PROFILES.desktop;
 const mk = (o) => ({ langs: new Set(['hindi']), visual: ['WEB-DL'], resolution: 1080,
   size: { value: 2.7, unit: 'GB' }, seeders: null, displayTitle: 'Dangal (2016)', raw: { url: 'https://x/y' }, ...o });
@@ -44,15 +44,19 @@ check(compareWithProfile(penguSlow, torrent, desk) < 0, 'weakest direct still ab
 const engDirect = mk({ source: 'hdhub', langs: new Set(['english']) });
 check(compareWithProfile(torrent, engDirect, desk) < 0, 'Hindi torrent above English direct');
 
-// Early-return: no PenguPlay-specific wait — HdHub+PencariMovie
-// Hindi quota fires even while PenguPlay pending.
+// Early-return (v1.9.2): ALL direct sources must settle so CAM
+// rows from a slow direct source are not cut; quota alone with
+// PenguPlay pending no longer fires.
 const hindiRows = (n) => Array.from({ length: n }, () => ({ langs: new Set(['hindi']) }));
 const collected = [
   { name: 'hdhub', streams: hindiRows(5) },
   { name: 'pencari', streams: hindiRows(5) },
 ];
-check(earlyReturnReady(collected, ['torrentio', 'hdhub', 'pencari', 'penguplay']) === true,
-  'early-return fires on direct Hindi quota without waiting for PenguPlay');
+check(earlyReturnReady(collected, ['torrentio', 'hdhub', 'pencari', 'penguplay']) === false,
+  'v1.9.2: early-return waits for all direct sources (CAM visibility)');
+check(earlyReturnReady([...collected, { name: 'penguplay', streams: hindiRows(1) }],
+  ['torrentio', 'hdhub', 'pencari', 'penguplay']) === true,
+  'v1.9.2: early-return fires once every direct source settled + quota met');
 
 console.log(fail === 0 ? '\nALL v1.9.0 TESTS PASSED' : `\n${fail} v1.9.0 TEST(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

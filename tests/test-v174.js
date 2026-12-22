@@ -33,7 +33,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
+eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -207,10 +207,17 @@ console.log('(4) early-return conditions');
     res('torrentsdb', Array.from({ length: 3 }, hindiRow)),
     res('hdhub', Array.from({ length: 3 }, hindiRow)),
   ]), false, 'Hindi clean < 8 → wait');
+  // v1.9.2: all direct must settle (CAM visibility) — pencari
+  // pending blocks; once it settles, quota fires without torrents.
   eq(earlyReturnReady([
     res('hdhub', Array.from({ length: 10 }, hindiRow)),
     res('penguplay', Array.from({ length: 10 }, hindiRow)),
-  ]), true, 'v1.8.8 direct-first: direct Hindi quota met → return without waiting on torrents');
+  ]), false, 'v1.9.2: direct quota met but pencari pending → wait');
+  eq(earlyReturnReady([
+    res('hdhub', Array.from({ length: 10 }, hindiRow)),
+    res('penguplay', Array.from({ length: 10 }, hindiRow)),
+    res('pencari', []),
+  ]), true, 'v1.9.2: all direct settled + quota → return without waiting on torrents');
   eq(earlyReturnReady([
     res('torrentio', Array.from({ length: 20 }, engRow)),
     res('meteor', Array.from({ length: 20 }, engRow)),

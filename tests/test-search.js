@@ -170,7 +170,7 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // ---------------------------------------------------------------------------
   console.log('=== 3. Manifest (search extra) ===');
   {
-    eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
+    eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
     eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
     // v1.8.3: search declared on ONE movie + ONE series catalog only
     // (was all 20 — Nuvio fired 20 identical live searches, ~18 s

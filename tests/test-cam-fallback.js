@@ -56,20 +56,21 @@ eq(ram.dropped.cam, 43, 'all 43 rows hit the CAM check');
 eq(ram.dropped.langDrop, 7, '7 CAM rows dropped by language verdict');
 check(ram.cam.every((p) => p.isCam === true), 'every retained CAM row tagged isCam');
 check(ram.cam.every((p) => [0, 1, 2, 3].includes(p.camRank)), 'every CAM row has a camRank 0-3');
-check(ram.cam.every((p, i) => i === 0 || ram.cam[i - 1].camRank <= p.camRank),
-  'cam list sorted best-first (camRank non-decreasing)');
-eq(ram.cam[0].camKind, 'TeleCine', 'best CAM first: TeleCine');
+// v1.9.2: latest print first within CAM — the fixture's Hindi
+// V3 HDTC now tops the pool, above the untagged TeleCine.
+eq(ram.cam[0].camKind, 'HDTC', 'best CAM first: latest print (v1.9.2)');
+eq(ram.cam[0].printVersion, 3, 'best CAM first: Version 3 (v1.9.2)');
 
 const ramMerge = mergeStreamResults([{ name: 'torrentio', streams: ram.kept, cam: ram.cam }], 40);
 eq(ramMerge.usedCam, true, 'merge falls back to CAM when clean is empty');
-eq(ramMerge.parsed.length, 23, 'merge returns the 23 UNIQUE CAM streams (v1.6.3: 8 re-upload duplicates merged — 3x 1080p 3.12 GB, 2x 1080p 3.37 GB, 2x 720p 1.14 GB, 2x 720p 1.19 GB, 4x 720p 1.76 GB; v1.6.4: 5 sub-5-seeder CAM rows dropped by the floor, 28 - 5 = 23)');
+eq(ramMerge.parsed.length, 24, 'merge returns the 24 UNIQUE CAM streams (v1.6.3 duplicate merge + v1.6.4 seeder floor gave 23; v1.9.2 print-identity duplicate key keeps one same-size different-print row separate: 24)');
 const ramOut = ramMerge.parsed.map(formatStream);
 check(ramOut.every((o) => (o.description.split('\n')[0] || '').includes('CAM')), 'every CAM stream has CAM in its Quality line (first line)');
 check(ramOut.every((o) => !/Note:/.test(o.description)), 'no Note line in any CAM stream description (v1.1.3: Note line removed)');
 check(ramOut.every((o) => !/CAM/.test(o.name)), 'CAM never leaks into the name');
 eq(ramOut[0].name, 'Ramayana (2026)', 'first CAM stream name (title + year)');
 eq(ramOut[0].description,
-  'Quality: 1080p CAM TeleCine\nSize: 6.38 GB\nStream 1 · Torrentio',
+  'Quality: 1080p CAM HDTC · Version 3\nAudio: Hindi\nSize: 2.43 GB\nStream 1 · Torrentio',
   'first CAM stream description (exact, reverted Telegram format + v1.6.6 Stream line — .map(formatStream) passes the index, production path)');
 
 // ---------------------------------------------------------------------------
@@ -80,13 +81,13 @@ const jaiRaw = load('jailer2-torrentio-20261118.json');
 eq(jaiRaw.length, 145, 'fixture has the 145 live rows');
 const jai = processSourceStreams('torrentio', jaiRaw);
 check(jai.kept.length > 0, `clean streams kept (${jai.kept.length})`);
-check(jai.cam.length > 0, `CAM pool exists but must stay hidden (${jai.cam.length})`);
+check(jai.cam.length > 0, `CAM pool exists (v1.9.2: visible below clean, cap permitting) (${jai.cam.length})`);
 const jaiMerge = mergeStreamResults([{ name: 'torrentio', streams: jai.kept, cam: jai.cam }], 40);
 eq(jaiMerge.usedCam, false, 'merge does NOT fall back when clean streams exist');
 eq(jaiMerge.parsed.length, 40, 'merge returns the 40 best clean streams (cap)');
 const jaiOut = jaiMerge.parsed.map(formatStream);
-check(!jaiOut.some((o) => /CAM/.test(`${o.name}\n${o.description}`)),
-  'ZERO CAM anywhere in the mixed-title output (name or description)');
+check(jaiMerge.parsed.every((p) => !p.isCam),
+  'Jailer 2: 40 clean Hindi rows fill the cap, CAM below the cap (v1.9.2 visible-when-slots-remain, not hidden)');
 check(!jaiOut.some((o) => /Note: CAM print/.test(o.description)), 'no CAM Note line in clean output');
 eq(jaiOut[0].name, 'Jailer 2 (2026)', 'first clean stream name (title + year)');
 eq(jaiOut[0].description,

@@ -171,7 +171,11 @@ function earlyReturnReady(collected, activeNames) {
   // enabled, so the v1.8.0 condition applies — production always
   // passes the real active list.
   const active = activeNames || [...TORRENT_SOURCES, ...DIRECT_SOURCES];
-  const directNeeded = Math.min(2, active.filter((n) => DIRECT_SOURCES.has(n)).length);
+  // v1.9.2: ALL enabled direct sources must settle — with CAM
+  // rows now visible, cutting a direct source (HdHub HDTC on
+  // Doomsday) before it answers hides exactly the rows basant
+  // asked to see. Direct sources answer ~1-2 s, 3.5 s timeout cap.
+  const directNeeded = active.filter((n) => DIRECT_SOURCES.has(n)).length;
   const directSettled = collected.filter((r) => DIRECT_SOURCES.has(r.name)).length;
   if (directSettled < directNeeded) return false;
   // v1.9.0: no PenguPlay-specific wait (basant reversal: best
@@ -251,11 +255,20 @@ module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthC
 // one; the cap then counts unique rows, not duplicates.
 function duplicateKey(p) {
   if (!p.resolution || !p.size) return null;
-  const name = extractDisplayName(p.displayTitle) || p.displayTitle || '';
+  // v1.9.2: name normalised (punctuation/case stripped) — HdHub
+  // "Avengers Doomsday" and PencariMovie "Avengers: Doomsday" are
+  // the same title; one stream list serves one title, so this
+  // cannot merge different movies.
+  const name = (extractDisplayName(p.displayTitle) || p.displayTitle || '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '');
   const bytes = sizeBytes(p.size);
   if (!bytes) return null;
   const langs = [...(p.audioLangs || p.langs || [])].sort().join('+');
-  return `${name}|${p.resolution}|${bytes}|${langs}`;
+  // v1.9.2: print identity in the key — a clean WEB-DL, a V2 HDTC
+  // and a V3 HDTC of the same size are DIFFERENT prints and must
+  // never collapse into one row.
+  const print = p.isCam ? `cam:${p.camKind || 'CAM'}:v${p.printVersion || 0}` : 'clean';
+  return `${name}|${p.resolution}|${bytes}|${langs}|${print}`;
 }
 function isPixeldrain(p) {
   const u = (p.raw && p.raw.url) || '';
@@ -271,7 +284,14 @@ function mergeDuplicates(list) {
     const existing = seen.get(key);
     if (!existing) { seen.set(key, p); out.push(p); continue; }
     merged++;
-    if (isPixeldrain(p) && existing.source === 'hdhub' && !isPixeldrain(existing)) {
+    if (isPixeldrain(p) && existing.source === 'hdhub' && !isPixeldrain(existing)
+      && !!p.isCam === !!existing.isCam) {
+      out[out.indexOf(existing)] = p;
+      seen.set(key, p);
+    } else if (p.isCam && p.source === 'hdhub' && existing.source === 'pencari') {
+      // v1.9.2: same CAM print on HdHub + PencariMovie collapses
+      // to the HdHub copy (basant: HdHub rows dikhne chahiye;
+      // pixeldrain host is the stable one).
       out[out.indexOf(existing)] = p;
       seen.set(key, p);
     }
@@ -279,48 +299,49 @@ function mergeDuplicates(list) {
   return { list: out, merged };
 }
 
-// Merge per-source results into the final stream list (v1.1.2 CAM rule):
-// clean streams from ALL sources first; the CAM pool is used ONLY when
-// the merged clean list is empty AFTER dedupe. Returns
-// { parsed: [parsed], usedCam: bool } — callers format + log the path.
+// Merge per-source results into the final stream list. v1.9.2
+// (basant 22 Dec 2026: "HDTC etc jo bhi hai sab kuch" dikhao,
+// latest upar): CAM/HDTC rows are NO LONGER hidden when clean
+// rows exist (reverses v1.1.2 last-resort hiding). Clean + CAM
+// merge into ONE list; the comparator orders language first,
+// clean above CAM within the language, latest print (Version)
+// first within CAM — CAM rows stay visible below clean rows of
+// the same language, clearly marked in the Quality line, and a
+// CAM-only title's best CAM is #1. Returns { parsed, usedCam }
+// where usedCam means every returned row is CAM (log label only).
 // v1.2.7: `cmps` carries the profile comparators ({ compare,
-// compareCam }); without it the desktop comparators are used, so
-// existing callers (and tests) are unchanged. The sort runs on the
-// FULL merged list BEFORE the cap slice — a Remux/CAM-heavy tail can
-// never eat the top slots (the 1.2.4-era invariant, kept for all
-// profiles).
+// compareCam }); without it the desktop comparators are used.
+// The sort runs on the FULL merged list BEFORE the cap slice.
 function mergeStreamResults(results, cap, cmps) {
   const compare = (cmps && cmps.compare) || compareParsed;
-  const compareCamFn = (cmps && cmps.compareCam) || compareCam;
-  const clean = [];
-  const cam = [];
+  const all = [];
   for (const r of results || []) {
-    if (r.streams) clean.push(...r.streams);
-    if (r.cam) cam.push(...r.cam);
+    if (r.streams) all.push(...r.streams);
+    if (r.cam) all.push(...r.cam);
   }
-  clean.sort(compare);
-  const dedupedClean = dedupe(clean);
-  const mergedClean = mergeDuplicates(dedupedClean);
-  if (mergedClean.merged) console.log(`[binge-addon] mergeStreamResults: merged ${mergedClean.merged} duplicate rows`);
+  all.sort(compare);
+  const deduped = dedupe(all);
+  const merged = mergeDuplicates(deduped);
+  if (merged.merged) console.log(`[binge-addon] mergeStreamResults: merged ${merged.merged} duplicate rows`);
   // v1.8.8: per-source cap 12 with backfill — PencariMovie alone
   // returned 36/40 rows on Dangal, flooding out other sources.
   // Best 12 per source first (list pre-sorted), overflow backfills
   // remaining slots so single-source titles still reach the cap.
+  // v1.9.2: cap counts clean+CAM together per source; clean rows
+  // sort above same-source CAM, so a source's CAM rows only take
+  // cap slots its clean rows did not use — and first-pass CAM
+  // rows (e.g. HdHub HDTC on Doomsday) survive ahead of other
+  // sources' overflow.
   const perSource = new Map();
   const firstPass = [];
   const overflow = [];
-  for (const p of mergedClean.list) {
+  for (const p of merged.list) {
     const n = (perSource.get(p.source) || 0) + 1;
     perSource.set(p.source, n);
     (n <= 12 ? firstPass : overflow).push(p);
   }
-  const parsedClean = [...firstPass, ...overflow].slice(0, cap);
-  if (parsedClean.length) return { parsed: parsedClean, usedCam: false };
-  cam.sort(compareCamFn);
-  const dedupedCam = dedupe(cam);
-  const mergedCam = mergeDuplicates(dedupedCam);
-  if (mergedCam.merged) console.log(`[binge-addon] mergeStreamResults: merged ${mergedCam.merged} duplicate CAM rows`);
-  return { parsed: mergedCam.list.slice(0, cap), usedCam: true };
+  const parsed = [...firstPass, ...overflow].slice(0, cap);
+  return { parsed, usedCam: parsed.length > 0 && parsed.every((p) => p.isCam) };
 }
 
 // Top-stream health-check (v1.7.8, basant's standing ask since

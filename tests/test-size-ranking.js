@@ -196,12 +196,11 @@ console.log('\n=== 8. CAM pool: camRank first, size rank inside ===');
 const ramRaw = load('ramayana-torrentio-20261118.json').streams;
 const ram = processSourceStreams('torrentio', ramRaw);
 eq(ram.kept.length, 0, 'Ramayana: zero clean streams');
-eq(ram.cam[0].camKind, 'TeleCine', 'best CAM first: TeleCine');
+// v1.9.2: latest print first within CAM — Hindi V3 HDTC tops pool.
+eq(ram.cam[0].camKind, 'HDTC', 'best CAM first: latest print HDTC (v1.9.2)');
 eq(formatStream(ram.cam[0]).description,
-  'Quality: 1080p CAM TeleCine\nSize: 6.38 GB',
-  'first CAM stream unchanged (Quality-line mark, no Note line)');
-check(ram.cam.every((p, i) => i === 0 || ram.cam[i - 1].camRank <= p.camRank),
-  'cam list still sorted best-first by camRank');
+  'Quality: 1080p CAM HDTC · Version 3\nAudio: Hindi\nSize: 2.43 GB',
+  'first CAM stream: Quality-line CAM+HDTC+Version mark, no Note line (v1.9.2)');
 
 // ---------------------------------------------------------------------------
 // 9. Pushpa 2 tier-first (v1.2.4): WEB-DL outranks WEBRip even when smaller
