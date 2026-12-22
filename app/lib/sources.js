@@ -16,8 +16,8 @@
 
 const { processSourceStreams, compareParsed, compareCam, dedupe, extractDisplayName, sizeBytes } = require('./parse');
 
-const PER_SOURCE_TIMEOUT_MS = 3500;
-const OVERALL_DEADLINE_MS = 7000;
+const PER_SOURCE_TIMEOUT_MS = 3000;
+const OVERALL_DEADLINE_MS = 5500;
 const MAX_INPUT_PER_SOURCE = 150;
 const CIRCUIT_BREAKER_MINUTES = 5;
 const CIRCUIT_BREAKER_FAILURES = 3;
@@ -161,27 +161,22 @@ const TORRENT_SOURCES = new Set(['torrentio', 'torz', 'meteor', 'torrentsdb', 'c
 const DIRECT_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 const EARLY_MIN_SETTLED = 2;
 const EARLY_MIN_HINDI_CLEAN = 8;
-function earlyReturnReady(collected, activeNames) {
+const HDHUB_WAIT_MS = 2200;
+function earlyReturnReady(collected, activeNames, elapsedMs) {
   if (!collected || collected.length < EARLY_MIN_SETTLED) return false;
   const torrentIn = collected.some((r) => TORRENT_SOURCES.has(r.name) && r.streams && r.streams.length > 0);
-  // v1.8.8 direct-first: torrent rows sit last, so once direct
-  // sources alone carry the Hindi quota, don't wait on slow torrent
-  // sources (checked below after counting).
-  // Default (no active list supplied): assume direct sources are
-  // enabled, so the v1.8.0 condition applies — production always
-  // passes the real active list.
   const active = activeNames || [...TORRENT_SOURCES, ...DIRECT_SOURCES];
-  // v1.9.2: ALL enabled direct sources must settle — with CAM
-  // rows now visible, cutting a direct source (HdHub HDTC on
-  // Doomsday) before it answers hides exactly the rows basant
-  // asked to see. Direct sources answer ~1-2 s, 3.5 s timeout cap.
-  const directNeeded = active.filter((n) => DIRECT_SOURCES.has(n)).length;
+  // v1.9.6 (basant video 22 Dec 2026, "Finding streams" 16 s):
+  // v1.9.2's all-direct-settled wait let the slowest direct source
+  // (cold PencariMovie/PenguPlay) gate every list. Now ≥2 direct
+  // settled + Hindi quota fires; HdHub specifically is awaited
+  // only up to HDHUB_WAIT_MS (its CAM rows must show, basant
+  // order — HdHub normally answers ~1 s, so this rarely binds).
+  const directNeeded = Math.min(2, active.filter((n) => DIRECT_SOURCES.has(n)).length);
   const directSettled = collected.filter((r) => DIRECT_SOURCES.has(r.name)).length;
   if (directSettled < directNeeded) return false;
-  // v1.9.0: no PenguPlay-specific wait (basant reversal: best
-  // direct stream #1 regardless of source). ≥2 direct settled
-  // above still ensures real competition for #1 without waiting
-  // on the slowest direct source specifically — cuts latency.
+  if (active.includes('hdhub') && !collected.some((r) => r.name === 'hdhub')
+    && (elapsedMs === undefined || elapsedMs < HDHUB_WAIT_MS)) return false;
   let hindi = 0;
   let hindiDirect = 0;
   for (const r of collected) {
@@ -215,20 +210,29 @@ async function fetchAllStreams(type, id, opts = {}) {
   }
   const collected = [];
   const activeNames = active.map((s) => s.name);
+  const startedAt = Date.now();
   let early = false;
   let wake;
   const earlySignal = new Promise((resolve) => { wake = resolve; });
+  const checkEarly = () => {
+    if (!early && collected.length < active.length
+      && earlyReturnReady(collected, activeNames, Date.now() - startedAt)) {
+      early = true;
+      wake();
+    }
+  };
   const pending = active.map((s) =>
     fetchSource(s, type, id, opts).then((r) => {
       collected.push(r);
-      if (!early && collected.length < active.length && earlyReturnReady(collected, activeNames)) {
-        early = true;
-        wake();
-      }
+      checkEarly();
     })
   );
+  // v1.9.6: HdHub-wait expiry must re-check even if no source
+  // settles at that moment (quota met, only HdHub pending).
+  const hdhubTimer = setTimeout(checkEarly, HDHUB_WAIT_MS + 50);
   const deadline = new Promise((resolve) => setTimeout(resolve, OVERALL_DEADLINE_MS));
   await Promise.race([Promise.allSettled(pending), deadline, earlySignal]);
+  clearTimeout(hdhubTimer);
   const total = collected.reduce((n, r) => n + r.streams.length, 0);
   if (collected.length === 0) {
     console.log(`[binge-addon] stream ${type}/${id}: ALL sources failed or timed out`);
@@ -358,8 +362,8 @@ function mergeStreamResults(results, cap, cmps) {
 // Whole check is budget-capped (HEALTH_BUDGET_MS) so it cannot undo
 // the v1.7.4 early-return speed; the 240 s stream edge-cache caches
 // the result with the list. opts.fetchFn is injectable for tests.
-const HEALTH_TOP_N = 12; // v1.8.8: probe more direct rows for latency ranking
-const HEALTH_BUDGET_MS = 800;
+const HEALTH_TOP_N = 6; // v1.9.6: top 8 is enough to guard #1; fewer probes, faster
+const HEALTH_BUDGET_MS = 900;
 const HEALTH_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 async function probeUrl(url, headers, fetchFn, deadlineMs) {
   const attempt = async (method, extraHeaders) => {
@@ -410,8 +414,17 @@ async function healthCheckDemote(parsed, opts = {}) {
     const t0 = Date.now();
     const status = await probeUrl(p.raw.url, proxyHeaders, fetchFn, deadlineMs);
     p.healthMs = Date.now() - t0; // v1.8.8 fastest-first latency
-    const dead = status === 404 || status === 410 || (status !== null && status >= 500);
+    // v1.9.6 SLOW-START DEMOTION (basant video 22 Dec 2026: #1
+    // PenguPlay row took 8 s to answer then HTTP 428 — "Starting
+    // stream..." black screen 20 s+; HdHub row answered 206 video
+    // in 1.3 s). 428/429 join the dead set; a probe that gets NO
+    // answer inside the budget marks slowStart — score penalty in
+    // parse.js drops it below responsive direct rows. Fail-open
+    // only for definitive-answer hosts (403 etc. keep rank).
+    const dead = status === 404 || status === 410 || status === 428 || status === 429
+      || (status !== null && status >= 500);
     if (dead) p.healthDead = true;
+    else if (status === null) p.slowStart = true;
     return { p, status, dead };
   }));
   const deadSet = new Set(verdicts.filter((v) => v.dead).map((v) => v.p));

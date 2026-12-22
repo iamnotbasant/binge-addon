@@ -14,7 +14,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
-eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
+eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
 const desk = DEFAULT_PROFILES.desktop;
 const mk = (o) => ({ langs: new Set(['hindi']), visual: ['WEB-DL'], resolution: 1080,
   size: { value: 2.7, unit: 'GB' }, seeders: null, displayTitle: 'Dangal (2016)', raw: { url: 'https://x/y' }, ...o });
@@ -52,8 +52,8 @@ const collected = [
   { name: 'hdhub', streams: hindiRows(5) },
   { name: 'pencari', streams: hindiRows(5) },
 ];
-check(earlyReturnReady(collected, ['torrentio', 'hdhub', 'pencari', 'penguplay']) === false,
-  'v1.9.2: early-return waits for all direct sources (CAM visibility)');
+check(earlyReturnReady(collected, ['torrentio', 'hdhub', 'pencari', 'penguplay']) === true,
+  'v1.9.6: early-return fires at >=2 direct settled + quota (HdHub in, PenguPlay pending)');
 check(earlyReturnReady([...collected, { name: 'penguplay', streams: hindiRows(1) }],
   ['torrentio', 'hdhub', 'pencari', 'penguplay']) === true,
   'v1.9.2: early-return fires once every direct source settled + quota met');

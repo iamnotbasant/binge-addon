@@ -64,7 +64,7 @@ function normalizeConfig(stored) {
 
 const CONFIG_KEY = 'config.json';
 let cache = null; // { at, value }
-const CACHE_TTL_MS = 60 * 1000;
+const CACHE_TTL_MS = 10 * 60 * 1000; // v1.9.6: 10 min (Blob blocked; defaults cached too)
 
 function invalidateConfigCache() { cache = null; }
 

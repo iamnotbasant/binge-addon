@@ -33,7 +33,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.9.2', 'manifest version 1.9.2');
+eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -212,7 +212,7 @@ console.log('(4) early-return conditions');
   eq(earlyReturnReady([
     res('hdhub', Array.from({ length: 10 }, hindiRow)),
     res('penguplay', Array.from({ length: 10 }, hindiRow)),
-  ]), false, 'v1.9.2: direct quota met but pencari pending → wait');
+  ]), true, 'v1.9.6: >=2 direct settled + quota fires, slowest direct no longer gates');
   eq(earlyReturnReady([
     res('hdhub', Array.from({ length: 10 }, hindiRow)),
     res('penguplay', Array.from({ length: 10 }, hindiRow)),

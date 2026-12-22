@@ -1220,6 +1220,9 @@ function streamScore(p, cfg) {
   // Health-probe latency (set by healthCheckDemote): a direct host
   // answering in 100 ms starts faster than one answering in 800 ms.
   if (typeof p.healthMs === 'number') s -= Math.min(10, p.healthMs / 100);
+  // v1.9.6: host gave no answer within the probe budget — it
+  // cannot be the autoplay #1 (8 s + HTTP 428 measured live).
+  if (p.slowStart) s -= 45;
   // v1.9.0: no source-rank penalty — pure score across direct
   // sources, best stream #1 regardless of source name.
   return Math.round(s * 10) / 10;
@@ -1238,10 +1241,22 @@ function compareWithProfile(a, b, cfg) {
   const langA = a.unknownLang ? 4 : languageRank(a.langs);
   const langB = b.unknownLang ? 4 : languageRank(b.langs);
   if (langA !== langB) return langA - langB;
+  // v1.9.6: a slowStart direct row (host silent within probe
+  // budget; live PenguPlay HEAD 16 s) ranks below every
+  // responsive row of the same language — even a CAM print that
+  // starts in 1.3 s beats a clean row that never starts.
+  const slowA = a.slowStart ? 1 : 0;
+  const slowB = b.slowStart ? 1 : 0;
+  if (slowA !== slowB) return slowA - slowB;
   const camA = a.isCam ? 1 : 0;
   const camB = b.isCam ? 1 : 0;
   if (camA !== camB) return camA - camB;
   if (camA && camB) {
+    // v1.9.6 (basant 22 Dec 2026): HdHub rows FIRST within CAM
+    // class, latest version first within HdHub.
+    const hdA = a.source === 'hdhub' ? 0 : 1;
+    const hdB = b.source === 'hdhub' ? 0 : 1;
+    if (hdA !== hdB) return hdA - hdB;
     const verA = a.printVersion || 0;
     const verB = b.printVersion || 0;
     if (verA !== verB) return verB - verA; // latest print first

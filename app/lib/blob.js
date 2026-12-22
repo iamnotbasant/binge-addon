@@ -68,20 +68,38 @@ function publicBaseUrl() {
 // store host is wrong for this instance, so skip straight to list().
 let directBroken = false;
 
+const BLOB_FETCH_TIMEOUT_MS = 700;
+async function fetchWithTimeout(url, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchDirect(pathname) {
   // Returns { ok: true, json } on a successful direct read,
   // { ok: false } on any miss (caller falls back to list()).
-  if (directBroken) return { ok: false };
+  // v1.9.6 (basant video 22 Dec 2026, "Finding streams" 16 s):
+  // the Blob store is BLOCKED again (403 after ~1.3 s per read,
+  // measured live) and this fetch had NO timeout — config +
+  // profiles reads sat sequentially in front of every cold stream
+  // request. 700 ms cap; a host-level failure (403/5xx/network/
+  // timeout) marks directBroken AND skips the list() fallback
+  // (list hits the same blocked store, just slower).
+  if (directBroken) return { ok: false, hostBroken: true };
   try {
-    const res = await fetch(`${publicBaseUrl()}/${pathname}`);
+    const res = await fetchWithTimeout(`${publicBaseUrl()}/${pathname}`, BLOB_FETCH_TIMEOUT_MS);
     if (!res.ok) {
-      if (res.status !== 404) directBroken = true;
+      if (res.status !== 404) { directBroken = true; return { ok: false, hostBroken: true }; }
       return { ok: false };
     }
     return { ok: true, json: await res.json() };
   } catch (e) {
     directBroken = true;
-    return { ok: false };
+    return { ok: false, hostBroken: true };
   }
 }
 
@@ -104,12 +122,16 @@ async function fetchViaList(pathname) {
 // Returns the parsed JSON, or null when the file does not exist / the
 // store is unreachable. Never throws.
 async function readBlobJson(pathname) {
+  let direct;
   try {
-    const direct = await fetchDirect(pathname);
+    direct = await fetchDirect(pathname);
     if (direct.ok) return direct.json;
   } catch (e) {
     // fetchDirect already degrades to { ok: false }; this is belt-and-braces.
   }
+  // v1.9.6: host-level failure (blocked store) — list() would hit
+  // the same wall slower; defaults serve instead, instantly.
+  if (direct && direct.hostBroken) return null;
   try {
     return await fetchViaList(pathname);
   } catch (e) {

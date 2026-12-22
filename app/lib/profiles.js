@@ -255,7 +255,7 @@ function createCustomProfile(profiles, { name, base }) {
 // --- Blob store (same pattern as lib/config.js: 60 s cache) ---
 const PROFILES_KEY = 'profiles.json';
 let cache = null; // { at, value }
-const CACHE_TTL_MS = 60 * 1000;
+const CACHE_TTL_MS = 10 * 60 * 1000; // v1.9.6: 10 min (Blob blocked; defaults cached too)
 
 function invalidateProfilesCache() { cache = null; }
 

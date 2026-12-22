@@ -29,7 +29,7 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.9.2';
+const VERSION = '1.9.6';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -70,8 +70,9 @@ builder.defineStreamHandler(async ({ type, id }) => {
     console.log(`[binge-addon] stream ${type}/${id}: non-tt id, returning empty`);
     return { streams: [] };
   }
-  const cfg = await readConfig();
-  const profiles = await readProfiles();
+  // v1.9.6: config + profiles in parallel (were sequential Blob
+  // reads in front of the fan-out; blocked store made each ~1.3 s).
+  const [cfg, profiles] = await Promise.all([readConfig(), readProfiles()]);
   let profileId = getProfile();
   let prof = resolveProfile(profiles, profileId);
   if (!prof) {
