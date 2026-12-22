@@ -66,7 +66,14 @@ function publicBaseUrl() {
 
 // True once a direct fetch fails at the HOST level (not a 404): the
 // store host is wrong for this instance, so skip straight to list().
-let directBroken = false;
+// v1.9.9: the flag expires after 10 min (was: life of instance) —
+// a store that unblocks mid-instance-life is picked up again
+// without waiting for a cold start, while a still-blocked store
+// costs at most one 700 ms probe per 10 min.
+const DIRECT_BROKEN_TTL_MS = 10 * 60 * 1000;
+let directBrokenUntil = 0;
+function isDirectBroken() { return Date.now() < directBrokenUntil; }
+function markDirectBroken() { directBrokenUntil = Date.now() + DIRECT_BROKEN_TTL_MS; }
 
 const BLOB_FETCH_TIMEOUT_MS = 700;
 async function fetchWithTimeout(url, ms) {
@@ -89,16 +96,16 @@ async function fetchDirect(pathname) {
   // request. 700 ms cap; a host-level failure (403/5xx/network/
   // timeout) marks directBroken AND skips the list() fallback
   // (list hits the same blocked store, just slower).
-  if (directBroken) return { ok: false, hostBroken: true };
+  if (isDirectBroken()) return { ok: false, hostBroken: true };
   try {
     const res = await fetchWithTimeout(`${publicBaseUrl()}/${pathname}`, BLOB_FETCH_TIMEOUT_MS);
     if (!res.ok) {
-      if (res.status !== 404) { directBroken = true; return { ok: false, hostBroken: true }; }
+      if (res.status !== 404) { markDirectBroken(); return { ok: false, hostBroken: true }; }
       return { ok: false };
     }
     return { ok: true, json: await res.json() };
   } catch (e) {
-    directBroken = true;
+    markDirectBroken();
     return { ok: false, hostBroken: true };
   }
 }
@@ -140,4 +147,4 @@ async function readBlobJson(pathname) {
   }
 }
 
-module.exports = { readBlobJson, publicBaseUrl, hostFromToken };
+module.exports = { readBlobJson, publicBaseUrl, hostFromToken, isDirectBroken, DIRECT_BROKEN_TTL_MS, resetDirectBroken: () => { directBrokenUntil = 0; } };

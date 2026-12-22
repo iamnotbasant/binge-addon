@@ -26,10 +26,12 @@ const { searchCatalogs } = require('./lib/search');
 const { readConfig, writeConfig, effectiveCatalogs, normalizeConfig } = require('./lib/config');
 const { runWithRequest, getProfile, getRequestContext } = require('./lib/device');
 const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = require('./lib/profiles');
+const { cacheHeadersMiddleware } = require('./lib/http-cache');
+const { createStreamCache } = require('./lib/stream-cache');
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.9.6';
+const VERSION = '1.9.9';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -42,38 +44,52 @@ const builder = new addonBuilder(MANIFEST);
 // never the full row. The no-search path below is byte-identical to
 // v1.1.6 behaviour.
 builder.defineCatalogHandler(async ({ type, id, extra }) => {
-  const cfg = await readConfig();
-  if (cfg.catalogs && cfg.catalogs[id] && cfg.catalogs[id].enabled === false) {
-    return { metas: [], cacheMaxAge: 3600, staleError: 3600 };
-  }
   const q = extra && typeof extra.search === 'string' ? extra.search.trim() : '';
+  // v1.9.9: config read runs IN PARALLEL with the catalog/search
+  // work (was serial in front of it). The disabled check still
+  // gates what is served; speculative work for a disabled catalog
+  // is discarded (search results stay in the 10-min search cache).
+  const [cfg, result] = await Promise.all([
+    readConfig(),
+    q ? searchCatalogs(type, q) : readCatalog(id),
+  ]);
+  if (cfg.catalogs && cfg.catalogs[id] && cfg.catalogs[id].enabled === false) {
+    return { metas: [], cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
+  }
   if (q) {
-    const { metas } = await searchCatalogs(type, q);
     // v1.8.4: 300 s, not 3600 — a 1 h client cache kept showing
     // pre-fix duplicate search rows after v1.8.3 shipped.
-    return { metas, cacheMaxAge: 300, staleError: 300 };
+    return { metas: result.metas, cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
   }
-  const metas = await readCatalog(id);
-  if (!metas) {
-    return { metas: [], cacheMaxAge: 3600, staleError: 3600 };
+  if (!result) {
+    return { metas: [], cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
   }
   // v1.5.9 (20 Nov 2026): 5-min catalog TTL — the 24h cacheMaxAge kept
   // Nuvio showing yesterday's rows (reinstall was the only escape).
-  return { metas, cacheMaxAge: 300, staleError: 300 };
+  return { metas: result, cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
 });
 
 // --- Stream handler (§7): tt… ids only, parallel fan-out, 7 s deadline.
 // Source on/off come from the dashboard config; the resolution ceiling
 // and the sort order come from the request's device profile (v1.2.7).
-builder.defineStreamHandler(async ({ type, id }) => {
-  if (!/^tt\d+(:\d+:\d+)?$/.test(id)) {
-    console.log(`[binge-addon] stream ${type}/${id}: non-tt id, returning empty`);
-    return { streams: [] };
-  }
+// v1.9.9: bounded in-memory stream cache (lib/stream-cache.js) in
+// front of the fan-out — fresh 240 s, stale-serve + background
+// refresh to 840 s, empty fresh-only 60 s, max 100 keys. The
+// compute path below is the old handler body, factored out so the
+// meta prewarm and stale refresh can run it without a request.
+const streamCache = createStreamCache();
+async function computeStreams(type, id, requestedProfileId) {
   // v1.9.6: config + profiles in parallel (were sequential Blob
   // reads in front of the fan-out; blocked store made each ~1.3 s).
+  // v1.9.9 note: fan-out does NOT start before config/profiles —
+  // disabled sources, maxRes and the profile resolution order are
+  // applied inside processSourceStreams, and post-filtering would
+  // let soon-dropped rows satisfy the early-return Hindi quota.
+  // With the 10-min config/profiles cache + blob broken-flag
+  // short-circuit the serial cost is ~0 on a hot instance and
+  // <=700 ms cold, so correctness wins.
   const [cfg, profiles] = await Promise.all([readConfig(), readProfiles()]);
-  let profileId = getProfile();
+  let profileId = requestedProfileId;
   let prof = resolveProfile(profiles, profileId);
   if (!prof) {
     // Unknown custom slug (profile deleted after install): fall back
@@ -122,6 +138,23 @@ builder.defineStreamHandler(async ({ type, id }) => {
   // final merged list, so numbering always matches what basant sees.
   const streams = parsed.map((p, i) => formatStream(p, i));
   console.log(`[binge-addon] stream ${type}/${id} profile=${profileId}: returning ${streams.length} ${usedCam ? 'CAM-only' : 'clean+CAM'} streams`);
+  return streams;
+}
+
+function getStreamsCached(type, id, profileId) {
+  return streamCache.get(`${profileId}:${type}:${id}`,
+    () => computeStreams(type, id, profileId));
+}
+
+builder.defineStreamHandler(async ({ type, id }) => {
+  if (!/^tt\d+(:\d+:\d+)?$/.test(id)) {
+    console.log(`[binge-addon] stream ${type}/${id}: non-tt id, returning empty`);
+    return { streams: [], cacheMaxAge: 60, staleRevalidate: 120, staleError: 120 };
+  }
+  const { streams, cache } = await getStreamsCached(type, id, getProfile());
+  if (cache !== 'miss') {
+    console.log(`[binge-addon] stream ${type}/${id}: in-memory cache ${cache} (${streams.length} streams)`);
+  }
   // v1.7.1 (basant, 17 Dec 2026: detail page "bahut load le raha
   // hai"): stream lists are edge-cached 4 min per title+profile, so
   // reopening a title (or Play after browsing) is instant instead of
@@ -129,9 +162,11 @@ builder.defineStreamHandler(async ({ type, id }) => {
   // hours (expired ones are dropped at fetch time); the only lag is
   // dashboard toggles taking up to 4 min to show. Empty lists cache
   // 1 min so a fresh release's streams appear quickly.
+  // v1.9.9: explicit Cache-Control (incl. s-maxage) is set by
+  // lib/http-cache.js middleware; these fields stay aligned.
   return streams.length
     ? { streams, cacheMaxAge: 240, staleRevalidate: 600, staleError: 600 }
-    : { streams, cacheMaxAge: 60, staleError: 60 };
+    : { streams, cacheMaxAge: 60, staleRevalidate: 120, staleError: 120 };
 });
 
 // --- Meta handler (v2.1.0, fallbacks v1.1.9 + v1.2.0): resolves tt id
@@ -170,8 +205,17 @@ function prewarmStreams(type, id) {
   try {
     if (type !== 'movie' || !/^tt\d+$/.test(id)) return;
     const ctx = getRequestContext();
-    if (!ctx.host) return;
     const profileId = getProfile();
+    if (!ctx.host) {
+      // v1.9.9: no origin to self-request (local dev) — populate
+      // the in-memory cache in-process instead. On Vercel the
+      // self-request below both edge-caches AND populates the
+      // in-memory cache of the instance that serves it;
+      // @vercel/functions waitUntil was not added (new dependency)
+      // because the self-request already completes independently.
+      getStreamsCached(type, id, profileId).catch(() => {});
+      return;
+    }
     const key = `${profileId}:${type}:${id}`;
     const now = Date.now();
     if (prewarmSeen.has(key) && now - prewarmSeen.get(key) < 240 * 1000) return;
@@ -218,7 +262,7 @@ builder.defineMetaHandler(async ({ type, id }) => {
   } else if (via === 'cinemeta') {
     console.log(`[binge-addon] meta ${type}/${id}: resolved via Cinemeta fallback`);
   }
-  return { meta, cacheMaxAge: 86400, staleError: 86400 };
+  return { meta, cacheMaxAge: 86400, staleRevalidate: 86400, staleError: 86400 };
 });
 
 const app = express();
@@ -248,6 +292,12 @@ app.use((req, res, next) => {
   runWithRequest(req, forced, () => next());
 });
 
+// v1.9.9: explicit Cache-Control per route (lib/http-cache.js).
+// Runs after the profile-prefix strip above so req.url is the
+// plain SDK path; wraps res.end so the final header wins over
+// the SDK router's own Cache-Control.
+app.use(cacheHeadersMiddleware);
+
 // --- Dynamic manifest (v2.1.0): the SDK router would serve the static
 // manifest; this route runs first and applies the dashboard config
 // (disabled catalogs hidden, renames, reorder). Stays < 8 KB.
@@ -258,13 +308,17 @@ app.use((req, res, next) => {
 // keeps the plain name regardless of the detected device.
 app.get('/manifest.json', async (req, res) => {
   try {
-    const cfg = await readConfig();
     const profileId = getProfile();
+    // v1.9.9: config + (custom-profile) profiles in parallel.
+    const [cfg, profiles] = await Promise.all([
+      readConfig(),
+      (typeof profileId === 'string' && profileId.startsWith('custom:'))
+        ? readProfiles() : Promise.resolve(null),
+    ]);
     const manifest = { ...MANIFEST, catalogs: effectiveCatalogs(cfg) };
     if (profileId === 'phone') manifest.name = 'Binge Addon — Phone';
     else if (profileId === 'tv') manifest.name = 'Binge Addon — TV';
     else if (typeof profileId === 'string' && profileId.startsWith('custom:')) {
-      const profiles = await readProfiles();
       const prof = resolveProfile(profiles, profileId);
       if (!prof) return res.status(404).json({ ok: false, error: 'unknown profile' });
       manifest.name = prof.name || 'Binge Addon';
@@ -538,7 +592,10 @@ app.all('/api/cron/rebuild', async (req, res) => {
 
 // --- Admin rebuild endpoint: POST /api/admin/rebuild (manual dashboard rebuild).
 // Uses dedicated rebuild handler with X-Admin-Password gate and 300s budget.
-app.all('/api/admin/rebuild', require('./api/admin/rebuild'));
+// v1.9.9: lazy-require — the rebuild module pulls in the whole
+// catalog builder; it must not load on the stream/meta cold path.
+// Local dev is unaffected (first rebuild request loads it).
+app.all('/api/admin/rebuild', (req, res) => require('./api/admin/rebuild')(req, res));
 
 // --- Catalog search, `?search=` query form (v1.1.7).
 // The SDK router only parses search from the path-extra segment
@@ -553,11 +610,14 @@ app.get('/catalog/:type/:id.json', async (req, res, next) => {
   const q = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   if (!q) return next();
   try {
-    const cfg = await readConfig();
+    // v1.9.9: config + search in parallel (disabled check still gates).
+    const [cfg, { metas }] = await Promise.all([
+      readConfig(),
+      searchCatalogs(req.params.type, q),
+    ]);
     if (cfg.catalogs && cfg.catalogs[req.params.id] && cfg.catalogs[req.params.id].enabled === false) {
       return res.json({ metas: [] });
     }
-    const { metas } = await searchCatalogs(req.params.type, q);
     res.json({ metas });
   } catch (e) {
     console.log(`[binge-addon] catalog ?search= failed: ${e.message}`);

@@ -40,7 +40,7 @@ console.log('=== 0. Manifest ===');
 {
   const list = catalogs();
   eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged (no reinstall)');
-  eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
+  eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
   eq(list.length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 }
 
@@ -49,8 +49,11 @@ console.log('=== 0. Manifest ===');
 // ---------------------------------------------------------------------------
 console.log('=== 1. Catalog success TTL (300) ===');
 {
-  const success = lines.filter((l) => /return \{ metas, cacheMaxAge: 300, staleError: 300 \};/.test(l));
-  eq(success.length, 2, 'catalog success + search returns 300/300 (v1.8.4: search TTL 3600->300, stale duplicate rows)');
+  // v1.9.9: catalog/search fields aligned to the explicit header
+  // policy (300 + staleRevalidate 900 + staleError 900); the feed
+  // success return is `metas: result` after the parallel refactor.
+  const success = lines.filter((l) => /cacheMaxAge: 300, staleRevalidate: 900, staleError: 900/.test(l));
+  eq(success.length, 4, 'catalog/search/disabled/missing all 300/900/900 (v1.9.9 header policy)');
   check(!/return \{ metas, cacheMaxAge: 86400, staleError: 86400 \};/.test(src),
     'no catalog return still carries 86400');
 }
@@ -60,8 +63,8 @@ console.log('=== 1. Catalog success TTL (300) ===');
 // ---------------------------------------------------------------------------
 console.log('=== 2. Error/empty/search TTLs (3600, untouched) ===');
 {
-  const short = lines.filter((l) => /cacheMaxAge: 3600, staleError: 3600/.test(l));
-  eq(short.length, 2, 'disabled-catalog and missing-catalog paths still 3600/3600 (v1.8.4: search moved to 300)');
+  const short = lines.filter((l) => /cacheMaxAge: 3600/.test(l));
+  eq(short.length, 0, 'no 3600 catalog TTL left (v1.9.9: disabled/missing aligned to 300/900/900)');
 }
 
 // ---------------------------------------------------------------------------
@@ -69,8 +72,8 @@ console.log('=== 2. Error/empty/search TTLs (3600, untouched) ===');
 // ---------------------------------------------------------------------------
 console.log('=== 3. Meta TTL (86400, untouched) ===');
 {
-  const meta = lines.filter((l) => /return \{ meta, cacheMaxAge: 86400, staleError: 86400 \};/.test(l));
-  eq(meta.length, 1, 'exactly one meta return with 86400/86400');
+  const meta = lines.filter((l) => /return \{ meta, cacheMaxAge: 86400, staleRevalidate: 86400, staleError: 86400 \};/.test(l));
+  eq(meta.length, 1, 'exactly one meta return with 86400/86400/86400 (v1.9.9 SWR added)');
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want
   `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('=== 1. Manifest ===');
-eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
+eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(catalogs().filter((c) => c.extra).map((c) => c.id).sort(),

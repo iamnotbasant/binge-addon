@@ -39,7 +39,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
+eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -184,7 +184,7 @@ async function healthTests() {
       ...Array.from({ length: 7 }, (_, i) => httpRow('hdhub', `https://h${i}.example/x`))];
     const fetchFn = async () => { probes++; return { status: 200, body: null }; };
     await healthCheckDemote(rows, { fetchFn });
-    eq(probes, 7, 'top HTTP rows probed (v1.8.8: up to 12 for latency ranking)');
+    eq(probes, 6, 'top HTTP rows probed (v1.9.6: HEALTH_TOP_N 6; test flip missed then, fixed v1.9.9)');
   }
   // Budget cap: a hanging probe cannot exceed the budget by much.
   {

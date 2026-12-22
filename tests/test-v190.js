@@ -14,7 +14,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
-eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
+eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
 const desk = DEFAULT_PROFILES.desktop;
 const mk = (o) => ({ langs: new Set(['hindi']), visual: ['WEB-DL'], resolution: 1080,
   size: { value: 2.7, unit: 'GB' }, seeders: null, displayTitle: 'Dangal (2016)', raw: { url: 'https://x/y' }, ...o });

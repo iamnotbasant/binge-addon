@@ -110,10 +110,10 @@ function buildMetaFromTmdb(imdbId, type, d) {
     // v1.8.8 ENRICHMENT LINKAGE (basant screenshot 22 Dec: TMDB
     // Enrichment + Credits ON, key saved, cast still initials):
     // carry the TMDB id explicitly (moviedb_id + links) so Nuvio
-    // enrichment can match without guessing, and send castMembers
-    // with profile photos from TMDB credits so photos show even if
-    // enrichment matching fails. Extra keys are ignored by clients
-    // that don't know them; `cast` bare names stay for Stremio.
+    // enrichment can match without guessing. `cast` bare names
+    // stay for Stremio; photos ride in app_extras (v1.8.9).
+    // v1.9.9: dead castMembers payload removed (Nuvio's internal
+    // model, dropped by its addon parser — pure bytes).
     moviedb_id: typeof d.id === 'number' ? d.id : undefined,
     links: [
       ...(typeof d.id === 'number' ? [{
@@ -122,13 +122,6 @@ function buildMetaFromTmdb(imdbId, type, d) {
       }] : []),
       { name: 'IMDb', category: 'imdb', url: `https://www.imdb.com/title/${imdbId}` },
     ],
-    castMembers: (credits.cast || []).slice(0, 15).map((c) => ({
-      name: c.name,
-      character: c.character || undefined,
-      profilePath: c.profile_path ? `${TMDB_IMG}/w185${c.profile_path}` : undefined,
-      photo: c.profile_path ? `${TMDB_IMG}/w185${c.profile_path}` : undefined,
-      avatar: c.profile_path ? `${TMDB_IMG}/w185${c.profile_path}` : undefined,
-    })),
     director,
     writer: writerNames.length ? writerNames.join(', ') : undefined,
     app_extras: appExtras,

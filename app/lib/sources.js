@@ -89,6 +89,16 @@ async function fetchSource(source, type, id, opts = {}) {
   const url = `${source.base}/stream/${type}/${id}.json`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PER_SOURCE_TIMEOUT_MS);
+  // v1.9.9: fan-out abort (early-return / deadline) cancels losing
+  // source fetches instead of leaving them running against the
+  // instance. An externally-aborted fetch is NOT a source failure:
+  // no circuit-breaker record (see catch below).
+  let externallyAborted = false;
+  const onExternalAbort = () => { externallyAborted = true; controller.abort(); };
+  if (opts.signal) {
+    if (opts.signal.aborted) onExternalAbort();
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   try {
     const res = await fetch(url, {
       signal: controller.signal,
@@ -121,12 +131,16 @@ async function fetchSource(source, type, id, opts = {}) {
     return { name: source.name, ok: true, streams: kept, cam, status: 200, latencyMs: latency };
   } catch (e) {
     const latency = Date.now() - started;
+    if (externallyAborted) {
+      return { name: source.name, ok: false, aborted: true, streams: [], cam: [], status: 'aborted', latencyMs: latency };
+    }
     const reason = e.name === 'AbortError' ? 'timeout' : String(e.message || e);
     console.log(`[binge-addon] source=${source.name} status=error count=0 latencyMs=${latency} error=${reason}`);
     recordOutcome(source.name, false);
     return { name: source.name, ok: false, streams: [], cam: [], status: 'error', latencyMs: latency };
   } finally {
     clearTimeout(timer);
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -163,7 +177,9 @@ const EARLY_MIN_SETTLED = 2;
 const EARLY_MIN_HINDI_CLEAN = 8;
 const HDHUB_WAIT_MS = 2200;
 function earlyReturnReady(collected, activeNames, elapsedMs) {
-  if (!collected || collected.length < EARLY_MIN_SETTLED) return false;
+  if (!collected || !collected.length) return false;
+  // (EARLY_MIN_SETTLED is enforced on the clean-quota path below;
+  // the v1.9.9 CAM-only path has its own direct-settled conditions.)
   const torrentIn = collected.some((r) => TORRENT_SOURCES.has(r.name) && r.streams && r.streams.length > 0);
   const active = activeNames || [...TORRENT_SOURCES, ...DIRECT_SOURCES];
   // v1.9.6 (basant video 22 Dec 2026, "Finding streams" 16 s):
@@ -179,6 +195,7 @@ function earlyReturnReady(collected, activeNames, elapsedMs) {
     && (elapsedMs === undefined || elapsedMs < HDHUB_WAIT_MS)) return false;
   let hindi = 0;
   let hindiDirect = 0;
+  let hindiCam = 0;
   for (const r of collected) {
     for (const p of r.streams || []) {
       if (p.langs && p.langs.has('hindi')) {
@@ -186,7 +203,26 @@ function earlyReturnReady(collected, activeNames, elapsedMs) {
         if (DIRECT_SOURCES.has(r.name)) hindiDirect++;
       }
     }
+    for (const p of r.cam || []) {
+      if (p.langs && p.langs.has('hindi')) hindiCam++;
+    }
   }
+  // v1.9.9 CAM-only early exit: a brand-new title whose only Hindi
+  // offering is CAM/HDTC used to wait for every torrent source (or
+  // the deadline) because the clean-Hindi quota can never fire.
+  // Once the direct sources have spoken — ALL enabled direct
+  // settled, or HdHub settled + >=2 direct settled (HdHub CAM
+  // visibility stays locked, HDHUB_WAIT_MS unchanged) — and a
+  // Hindi CAM row exists with NO clean Hindi row yet, return now;
+  // pending torrents would only add last-ranked depth. If clean
+  // Hindi exists the normal quota path below decides.
+  const directEnabled = active.filter((n) => DIRECT_SOURCES.has(n)).length;
+  const hdhubSettled = collected.some((r) => r.name === 'hdhub');
+  if (hindi === 0 && hindiCam > 0 && directEnabled > 0
+    && (directSettled >= directEnabled || (hdhubSettled && directSettled >= 2))) {
+    return true;
+  }
+  if (collected.length < EARLY_MIN_SETTLED) return false;
   if (hindiDirect >= EARLY_MIN_HINDI_CLEAN) return true;
   if (!torrentIn) return false;
   return hindi >= EARLY_MIN_HINDI_CLEAN;
@@ -221,18 +257,27 @@ async function fetchAllStreams(type, id, opts = {}) {
       wake();
     }
   };
+  // v1.9.9: one AbortController for the whole fan-out — on
+  // early-return or deadline the losing source fetches are
+  // cancelled (not recorded as failures, see fetchSource).
+  const fanout = new AbortController();
   const pending = active.map((s) =>
-    fetchSource(s, type, id, opts).then((r) => {
-      collected.push(r);
+    fetchSource(s, type, id, { ...opts, signal: fanout.signal }).then((r) => {
+      if (!r.aborted) collected.push(r);
       checkEarly();
     })
   );
   // v1.9.6: HdHub-wait expiry must re-check even if no source
   // settles at that moment (quota met, only HdHub pending).
   const hdhubTimer = setTimeout(checkEarly, HDHUB_WAIT_MS + 50);
-  const deadline = new Promise((resolve) => setTimeout(resolve, OVERALL_DEADLINE_MS));
+  let deadlineTimer = null;
+  const deadline = new Promise((resolve) => {
+    deadlineTimer = setTimeout(resolve, OVERALL_DEADLINE_MS);
+  });
   await Promise.race([Promise.allSettled(pending), deadline, earlySignal]);
   clearTimeout(hdhubTimer);
+  clearTimeout(deadlineTimer); // v1.9.9: no stray 5.5 s timer per request
+  fanout.abort();
   const total = collected.reduce((n, r) => n + r.streams.length, 0);
   if (collected.length === 0) {
     console.log(`[binge-addon] stream ${type}/${id}: ALL sources failed or timed out`);
@@ -242,7 +287,7 @@ async function fetchAllStreams(type, id, opts = {}) {
   return collected;
 }
 
-module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthCheckDemote, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN };
+module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthCheckDemote, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN, HDHUB_WAIT_MS, breakerState: (name) => breaker.get(name) || null, headRefusedHosts: () => headRefusedHosts, clearHeadRefused: () => headRefusedHosts.clear() };
 
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same
@@ -363,6 +408,23 @@ function mergeStreamResults(results, cap, cmps) {
 // the v1.7.4 early-return speed; the 240 s stream edge-cache caches
 // the result with the list. opts.fetchFn is injectable for tests.
 const HEALTH_TOP_N = 6; // v1.9.6: top 8 is enough to guard #1; fewer probes, faster
+// v1.9.9: hosts that refuse HEAD (403/405) are remembered for
+// 30 min per instance — next probe goes straight to the range
+// GET instead of paying a doomed HEAD round-trip first.
+const HEAD_REFUSED_TTL_MS = 30 * 60 * 1000;
+const headRefusedHosts = new Map(); // hostname -> at
+function headRefused(url) {
+  try {
+    const at = headRefusedHosts.get(new URL(url).hostname);
+    return !!at && Date.now() - at < HEAD_REFUSED_TTL_MS;
+  } catch (e) { return false; }
+}
+function markHeadRefused(url) {
+  try {
+    if (headRefusedHosts.size > 200) headRefusedHosts.clear();
+    headRefusedHosts.set(new URL(url).hostname, Date.now());
+  } catch (e) { /* unparseable URL: nothing to remember */ }
+}
 const HEALTH_BUDGET_MS = 900;
 const HEALTH_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 async function probeUrl(url, headers, fetchFn, deadlineMs) {
@@ -388,8 +450,10 @@ async function probeUrl(url, headers, fetchFn, deadlineMs) {
       clearTimeout(timer);
     }
   };
+  if (headRefused(url)) return attempt('GET', { Range: 'bytes=0-0' });
   let status = await attempt('HEAD', {});
   if (status === 405 || status === 403) {
+    markHeadRefused(url);
     const getStatus = await attempt('GET', { Range: 'bytes=0-0' });
     if (getStatus !== null) status = getStatus;
   }

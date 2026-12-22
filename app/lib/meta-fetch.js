@@ -29,7 +29,10 @@ const { buildMetaFromTmdb } = require('./meta');
 // 22 Dec 2026 recording: ~43 s black spinner before the detail page).
 // 4 s per hop; the whole chain stays bounded (~12 s worst case, in
 // practice the first hop answers in ~1-2 s).
-const META_TIMEOUT_MS = 4000;
+// v1.9.9: 4000 -> 2500 ms per hop (Antigravity speed review); a
+// TMDB hop that has not answered in 2.5 s falls through to the
+// next candidate / Cinemeta instead of holding the detail page.
+const META_TIMEOUT_MS = 2500;
 function timedFetch(fetchFn, url) {
   const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
     ? { signal: AbortSignal.timeout(META_TIMEOUT_MS) }
@@ -60,7 +63,13 @@ async function fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn) {
   const base = type === 'movie' ? 'movie' : 'tv';
   // include_image_language (v1.6.9): without it TMDB may not return
   // Hindi logos at all; pickLogo wants English > Hindi > any.
-  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,aggregate_credits,images,external_ids&include_image_language=en,hi,null`;
+  // v1.9.9: aggregate_credits only for series (it is a TV-only
+  // append; movies paid payload/latency for a field meta.js only
+  // reads for series creators/cast fallback).
+  const append = type === 'series'
+    ? 'credits,aggregate_credits,images,external_ids'
+    : 'credits,images,external_ids';
+  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=${append}&include_image_language=en,hi,null`;
   const res = await timedFetch(fetchFn, url);
   if (!res.ok) return null;
   const d = await res.json();
@@ -328,4 +337,4 @@ async function fetchMetaFromCinemeta(imdbId, type, fetchFn) {
   return meta;
 }
 
-module.exports = { findTmdbId, fetchMetaForTmdbId, fetchMetaFromCinemeta, resolveMeta, fetchSeasonEpisodes, enrichSeriesVideos, clearSeasonCache };
+module.exports = { findTmdbId, fetchMetaForTmdbId, fetchMetaFromCinemeta, resolveMeta, fetchSeasonEpisodes, enrichSeriesVideos, clearSeasonCache, META_TIMEOUT_MS };

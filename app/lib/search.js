@@ -38,14 +38,48 @@ const SEARCH_CAP = 20;
 // returns empty rows instead of an endless skeleton.
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 const SEARCH_TIMEOUT_MS = 4000;
+const EXTERNAL_IDS_TIMEOUT_MS = 2000; // v1.9.9: id resolution is best-effort per item
+const SEARCH_PAGE2_MIN = 12; // v1.9.9: page 2 only when page 1 filtered < 12
+const EXTERNAL_IDS_CAP = 20; // v1.9.9: resolve at most the top 20 items
 const searchCache = new Map(); // q -> { at, byType: {movie, series} }
 const searchInflight = new Map(); // q -> Promise<byType>
 function clearSearchCache() { searchCache.clear(); searchInflight.clear(); }
-function timedFetch(fetchFn, url) {
+function timedFetch(fetchFn, url, ms) {
   const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-    ? { signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS) }
+    ? { signal: AbortSignal.timeout(ms || SEARCH_TIMEOUT_MS) }
     : undefined;
   return fetchFn(url, opts);
+}
+
+// v1.9.9: reuse the catalog bundle's tmdb->tt idmap before paying
+// an external_ids call per result. The idmap key carries no type
+// and TMDB ids are per-type namespaces (Fool Night lesson), so a
+// hit is trusted only when that tt id actually sits in a bundle
+// catalog row of the SAME type — a cross-type numeric collision
+// then misses and falls through to external_ids. Returns
+// { idmap, ttByType: { movie: Set, series: Set } } or null.
+async function loadBundleIdLookup() {
+  try {
+    const { readBundle } = require('./bundle');
+    const bundle = await readBundle();
+    if (!bundle || !bundle.idmap || typeof bundle.idmap !== 'object') return null;
+    const ttByType = { movie: new Set(), series: new Set() };
+    for (const row of Object.values(bundle.rows || {})) {
+      for (const m of (row && row.metas) || []) {
+        if (m && typeof m.id === 'string' && ttByType[m.type]) ttByType[m.type].add(m.id);
+      }
+    }
+    return { idmap: bundle.idmap, ttByType };
+  } catch (e) {
+    return null;
+  }
+}
+function idmapHit(lookup, item) {
+  if (!lookup) return null;
+  const tt = lookup.idmap[`tmdb:${item.id}`];
+  if (typeof tt !== 'string' || !tt) return null;
+  const type = item.media_type === 'movie' ? 'movie' : 'series';
+  return lookup.ttByType[type].has(tt) ? tt : null;
 }
 
 // TMDB search item -> Stremio meta preview. imdbId must already be
@@ -67,7 +101,7 @@ function mapSearchResult(type, item, imdbId) {
 // Live TMDB search for one type. Returns { metas } — empty on any
 // failure (no key, bad query, TMDB error), never the full catalog.
 // fetchFn is injectable so tests can stub TMDB offline.
-async function searchCatalogs(type, query, fetchFn = fetch) {
+async function searchCatalogs(type, query, fetchFn = fetch, opts = {}) {
   const q0 = typeof query === 'string' ? query.trim() : '';
   if (!q0 || (type !== 'movie' && type !== 'series')) return { metas: [] };
   if (fetchFn === fetch) {
@@ -75,7 +109,7 @@ async function searchCatalogs(type, query, fetchFn = fetch) {
     const hit = searchCache.get(cacheKey);
     if (hit && Date.now() - hit.at < SEARCH_CACHE_TTL_MS) return { metas: hit.byType[type] };
     if (!searchInflight.has(cacheKey)) {
-      const run = searchMultiLive(q0, fetchFn).then((byType) => {
+      const run = searchMultiLive(q0, fetchFn, opts).then((byType) => {
         searchCache.set(cacheKey, { at: Date.now(), byType });
         searchInflight.delete(cacheKey);
         return byType;
@@ -85,12 +119,12 @@ async function searchCatalogs(type, query, fetchFn = fetch) {
     const byType = await searchInflight.get(cacheKey);
     return { metas: byType[type] };
   }
-  const byType = await searchMultiLive(q0, fetchFn);
+  const byType = await searchMultiLive(q0, fetchFn, opts);
   return { metas: byType[type] };
 }
 
 // One /search/multi run -> { movie: [...], series: [...] }.
-async function searchMultiLive(q, fetchFn = fetch) {
+async function searchMultiLive(q, fetchFn = fetch, opts = {}) {
   const empty = { movie: [], series: [] };
   const key = process.env.TMDB_API_KEY;
   if (!key) {
@@ -100,7 +134,7 @@ async function searchMultiLive(q, fetchFn = fetch) {
   try {
     const pageUrl = (p) => `https://api.themoviedb.org/3/search/multi?api_key=${key}`
       + `&query=${encodeURIComponent(q)}&include_adult=false&language=en-US&page=${p}`;
-    const pages = await Promise.all([1, 2].map(async (p) => {
+    const fetchPage = async (p) => {
       try {
         const res = await timedFetch(fetchFn, pageUrl(p));
         if (!res.ok) {
@@ -110,21 +144,39 @@ async function searchMultiLive(q, fetchFn = fetch) {
         const data = await res.json();
         return Array.isArray(data.results) ? data.results : [];
       } catch (e) { return []; }
-    }));
-    const items = pages.flat().filter((it) => it
+    };
+    const filterItems = (list) => list.filter((it) => it
       && (it.media_type === 'movie' || it.media_type === 'tv')
       && (it.title || it.name));
-    // Resolve each TMDB id to its IMDb id (external_ids). One failure
-    // skips that item only — the rest still return.
+    // v1.9.9: bundle idmap loads in parallel with page 1 (both
+    // cached upstream); stubbed tests inject opts.idLookup instead
+    // of touching the network, and no lookup loads for them.
+    const lookupP = opts.idLookup !== undefined
+      ? Promise.resolve(opts.idLookup)
+      : (fetchFn === fetch ? loadBundleIdLookup() : Promise.resolve(null));
+    // v1.9.9: page 1 first; page 2 only when page 1's filtered
+    // results are thin (< 12) — most queries never pay for page 2.
+    let items = filterItems(await fetchPage(1));
+    if (items.length < SEARCH_PAGE2_MIN) {
+      items = items.concat(filterItems(await fetchPage(2)));
+    }
+    items = items.slice(0, EXTERNAL_IDS_CAP);
+    const lookup = await lookupP;
+    // Resolve each TMDB id to its IMDb id: bundle idmap first
+    // (type-verified, see idmapHit), external_ids (2 s) otherwise.
+    // One failure skips that item only — the rest still return.
     const resolved = (await Promise.all(items.map(async (item) => {
+      const type = item.media_type === 'movie' ? 'movie' : 'series';
+      const hit = idmapHit(lookup, item);
+      if (hit) return mapSearchResult(type, item, hit);
       try {
         const base = item.media_type === 'movie' ? 'movie' : 'tv';
         const idRes = await timedFetch(fetchFn,
-          `https://api.themoviedb.org/3/${base}/${item.id}/external_ids?api_key=${key}`);
+          `https://api.themoviedb.org/3/${base}/${item.id}/external_ids?api_key=${key}`,
+          EXTERNAL_IDS_TIMEOUT_MS);
         if (!idRes.ok) return null;
         const ids = await idRes.json();
         if (!ids || typeof ids.imdb_id !== 'string' || !ids.imdb_id) return null;
-        const type = item.media_type === 'movie' ? 'movie' : 'series';
         return mapSearchResult(type, item, ids.imdb_id);
       } catch (e) {
         return null;
@@ -150,4 +202,4 @@ async function searchMultiLive(q, fetchFn = fetch) {
   }
 }
 
-module.exports = { searchCatalogs, mapSearchResult, SEARCH_CAP, clearSearchCache };
+module.exports = { searchCatalogs, mapSearchResult, SEARCH_CAP, clearSearchCache, idmapHit, SEARCH_PAGE2_MIN, EXTERNAL_IDS_CAP, EXTERNAL_IDS_TIMEOUT_MS };

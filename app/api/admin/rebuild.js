@@ -4,7 +4,6 @@
 
 'use strict';
 
-const { main } = require('../../scripts/build-catalogs');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
@@ -21,6 +20,8 @@ module.exports = async (req, res) => {
   }
 
   try {
+    // v1.9.9: lazy-require the catalog builder (cold-path weight).
+    const { main } = require('../../scripts/build-catalogs');
     const result = await main();
     if (result && result.skipped) {
       return res.status(200).json({

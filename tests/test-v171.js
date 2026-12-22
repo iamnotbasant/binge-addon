@@ -22,7 +22,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.9.6', 'manifest version 1.9.6');
+eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -36,8 +36,8 @@ console.log('(2) stream cache fields');
 const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.js'), 'utf8');
 check(indexSrc.includes('cacheMaxAge: 240, staleRevalidate: 600'),
   'non-empty stream list caches 240 s + staleRevalidate 600');
-check(indexSrc.includes('cacheMaxAge: 60, staleError: 60'),
-  'empty stream list caches 60 s');
+check(indexSrc.includes('cacheMaxAge: 60, staleRevalidate: 120, staleError: 120'),
+  'empty stream list caches 60 s + SWR 120 (v1.9.9)');
 
 console.log(fail === 0 ? 'RESULT: ALL CHECKS PASS' : `RESULT: ${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);
