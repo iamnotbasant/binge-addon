@@ -39,7 +39,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.8.1', 'manifest version 1.8.1');
+eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',

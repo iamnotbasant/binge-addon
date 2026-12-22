@@ -52,7 +52,7 @@ console.log('=== 0. Manifest + config ===');
 {
   const list = catalogs();
   eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged (no reinstall)');
-  eq(MANIFEST.version, '1.8.1', 'manifest version 1.6.1');
+  eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
   eq(list.length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   eq(list[10].id, 'latest-indian-series-series', 'row 11 = Latest Indian Web Series');
   // v1.7.8: Hindi Dubbed rows inserted at 11/12, pushing this row to 13.
@@ -60,7 +60,7 @@ console.log('=== 0. Manifest + config ===');
   eq(list[13].name, 'Indian TV & Reality Shows', 'new row display name');
   eq(list[13].type, 'series', 'new row is series type');
   eq(list[14].id, 'releasing-next-30-days-movie', 'row 15 = Releasing Next 30 Days movie (upcoming block still after)');
-  check(list[13].extra && list[13].extra[0].name === 'search', 'new row carries the search extra like the rest');
+  check(!list[13].extra, 'new row not searchable (v1.8.3: search only on trending rows)'); // v1.8.3: search extra only on trending-indian-movie/series (20 identical searches made Nuvio wait ~18s)
   const cfg = defaultConfig();
   eq(Object.keys(cfg.catalogs).length, 20, 'config carries 20 catalogs');
   eq(cfg.catalogs['indian-tv-reality-series'].enabled, true, 'new row enabled by default');

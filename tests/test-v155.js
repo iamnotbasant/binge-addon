@@ -65,11 +65,11 @@ const EXPECTED_ORDER = [
 console.log('=== 0. Manifest + config (12 rows removed) ===');
 {
   const list = catalogs();
-  eq(MANIFEST.version, '1.8.1', 'manifest version 1.6.1');
+  eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
   eq(list.length, 20, '20 catalogs (v1.7.8: + Hindi Dubbed movie/series)');
   eq(JSON.stringify(list.map((c) => c.id)), JSON.stringify(EXPECTED_ORDER), 'exact final order (watchable first, upcoming last)');
   check(REMOVED_IDS.every((id) => !list.some((c) => c.id === id)), 'all 12 removed ids gone from manifest');
-  check(list.every((c) => c.extra && c.extra[0].name === 'search'), 'all remaining rows still carry the search extra');
+  check(list.filter((c) => c.extra).length === 2, 'search extra on 2 catalogs only (v1.8.3)'); // v1.8.3: search extra only on trending-indian-movie/series (20 identical searches made Nuvio wait ~18s)
   const y = new Date().getFullYear();
   eq(list.find((c) => c.id === 'big-announcements-movie').name, `Big Announcements ${y}–${y + 1}`, 'big-announcements movie name is dynamic currentYear–nextYear');
   eq(list.find((c) => c.id === 'big-announcements-series').name, `Big Announcements ${y}–${y + 1}`, 'big-announcements series name is dynamic currentYear–nextYear');

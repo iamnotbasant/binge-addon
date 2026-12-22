@@ -170,17 +170,22 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // ---------------------------------------------------------------------------
   console.log('=== 3. Manifest (search extra) ===');
   {
-    eq(MANIFEST.version, '1.8.1', 'manifest version 1.6.1');
+    eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
     eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
-    check(catalogs().every((c) => Array.isArray(c.extra) && c.extra.length === 1
-      && c.extra[0].name === 'search' && c.extra[0].isRequired === false),
-    'ALL 20 catalogs carry extra [{ name: "search", isRequired: false }]');
+    // v1.8.3: search declared on ONE movie + ONE series catalog only
+    // (was all 20 — Nuvio fired 20 identical live searches, ~18 s
+    // skeleton; result depends only on type+query).
+    const searchable = catalogs().filter((c) => Array.isArray(c.extra)
+      && c.extra.some((e) => e.name === 'search' && e.isRequired === false));
+    eq(searchable.map((c) => c.id).sort().join(','),
+      'trending-indian-movie,trending-indian-series',
+      'exactly 2 searchable catalogs (1 movie + 1 series)');
     const bytes = Buffer.byteLength(JSON.stringify(MANIFEST));
     check(bytes < 8192, `manifest stringifies to ${bytes} bytes (< 8 KB)`);
     const eff = effectiveCatalogs(defaultConfig());
     eq(eff.length, 20, 'effectiveCatalogs (served manifest path) still 20');
-    check(eff.every((c) => c.extra && c.extra[0].name === 'search' && c.extra[0].isRequired === false),
-      'effectiveCatalogs carries the search extra through (not stripped)');
+    check(eff.filter((c) => c.extra && c.extra[0].name === 'search').length === 2,
+      'effectiveCatalogs carries the search extra through on the 2 searchable catalogs');
   }
 
   if (savedKey === undefined) delete process.env.TMDB_API_KEY;

@@ -24,13 +24,26 @@
 
 const { buildMetaFromTmdb } = require('./meta');
 
+// v1.8.3: every meta-path fetch is time-bounded. Before this, a hung
+// TMDB/Cinemeta call hung the meta request indefinitely (basant's
+// 22 Dec 2026 recording: ~43 s black spinner before the detail page).
+// 4 s per hop; the whole chain stays bounded (~12 s worst case, in
+// practice the first hop answers in ~1-2 s).
+const META_TIMEOUT_MS = 4000;
+function timedFetch(fetchFn, url) {
+  const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? { signal: AbortSignal.timeout(META_TIMEOUT_MS) }
+    : undefined;
+  return fetchFn(url, opts);
+}
+
 // TMDB /find/{imdb_id}?external_source=imdb_id — resolves an IMDb id to a
 // TMDB id. Only the result list matching the requested type is used: a
 // series id asked as a movie (or vice versa) resolves to null rather
 // than a mismatched meta.
 async function findTmdbId(imdbId, type, key, fetchFn) {
   const url = `https://api.themoviedb.org/3/find/${imdbId}?api_key=${key}&external_source=imdb_id`;
-  const res = await fetchFn(url);
+  const res = await timedFetch(fetchFn, url);
   if (!res.ok) return null;
   const d = await res.json();
   const list = type === 'movie' ? d.movie_results : d.tv_results;
@@ -47,10 +60,28 @@ async function fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn) {
   const base = type === 'movie' ? 'movie' : 'tv';
   // include_image_language (v1.6.9): without it TMDB may not return
   // Hindi logos at all; pickLogo wants English > Hindi > any.
-  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,images&include_image_language=en,hi,null`;
-  const res = await fetchFn(url);
+  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,images,external_ids&include_image_language=en,hi,null`;
+  const res = await timedFetch(fetchFn, url);
   if (!res.ok) return null;
   const d = await res.json();
+  // v1.8.3 TYPE-MISMATCH GUARD (basant, 22 Dec 2026): TMDB ids are
+  // per-type namespaces — movie 326247 is "The House on Pine Street"
+  // (2015), tv 326247 is "Fool Night" (2026). The bundle id-map stores
+  // tmdb:<id> -> tt... WITHOUT the type, so a movie meta request for a
+  // series title (Fool Night tt43613803, tapped from the movie search
+  // row) fetched movie/326247 and served the WRONG film. Verify the
+  // detail's own IMDb id (movie: d.imdb_id; tv: external_ids.imdb_id)
+  // against the requested tt id; a present-but-different id means this
+  // candidate is a different title — reject it so resolveMeta falls
+  // through to /find (type-respecting) and then Cinemeta. An absent
+  // IMDb id (brand-new titles) is not proof of mismatch — accept.
+  const detailImdb = type === 'movie'
+    ? d.imdb_id
+    : (d.external_ids && d.external_ids.imdb_id);
+  if (typeof detailImdb === 'string' && detailImdb && detailImdb !== imdbId) {
+    console.log(`[binge-addon] meta ${type}/${imdbId}: tmdb:${tmdbId} is actually ${detailImdb} ("${d.title || d.name || '?'}") — type-mismatch candidate rejected`);
+    return null;
+  }
   const meta = buildMetaFromTmdb(imdbId, type, d);
   if (type === 'series' && Array.isArray(d.seasons)) {
     const videos = [];
@@ -148,28 +179,36 @@ async function enrichSeriesVideos(videos, tmdbId, key, fetchFn) {
 // {meta: null} and Nuvio falls back to another meta addon.
 async function resolveMeta(imdbId, type, { key, fetchFn, tmdbIdForImdb }) {
   try {
-    let tmdbId = null;
-    let via = null;
+    // Candidate TMDB ids in order: (1) id-map fast path, (2) /find.
+    // v1.8.3: a candidate whose detail fails the IMDb-id verification
+    // in fetchMetaForTmdbId (per-type id collision, see there) no
+    // longer ends the chain — the next candidate is tried, then
+    // Cinemeta. Before this, the map hit was trusted blindly and a
+    // wrong-type tap served a different title entirely.
+    const candidates = [];
     if (typeof tmdbIdForImdb === 'function') {
-      tmdbId = await tmdbIdForImdb(imdbId);
-      if (tmdbId) via = 'map';
+      const mapped = await tmdbIdForImdb(imdbId);
+      if (mapped) candidates.push({ tmdbId: mapped, via: 'map' });
     }
-    if (!tmdbId) {
-      tmdbId = await findTmdbId(imdbId, type, key, fetchFn);
-      if (tmdbId) via = 'find';
+    // Try the map candidate first; /find is only paid for when there
+    // is no map hit or the map candidate was rejected (mismatch).
+    for (const { tmdbId, via } of candidates) {
+      const meta = await fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn);
+      if (meta) return { meta, tmdbId, via };
     }
-    if (!tmdbId) {
-      const cinemeta = await fetchMetaFromCinemeta(imdbId, type, fetchFn);
-      if (cinemeta) return { meta: cinemeta, tmdbId: null, via: 'cinemeta' };
-      return { meta: null, tmdbId: null, via: null };
+    const found = await findTmdbId(imdbId, type, key, fetchFn);
+    if (found && !candidates.some((c) => String(c.tmdbId) === String(found))) {
+      candidates.push({ tmdbId: found, via: 'find' });
+      const meta = await fetchMetaForTmdbId(imdbId, type, found, key, fetchFn);
+      if (meta) return { meta, tmdbId: found, via: 'find' };
     }
-    const meta = await fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn);
-    if (meta) return { meta, tmdbId, via };
-    // /find resolved but the detail fetch failed (rare — same TMDB db):
-    // Cinemeta is still the last resort before null.
     const cinemeta = await fetchMetaFromCinemeta(imdbId, type, fetchFn);
     if (cinemeta) return { meta: cinemeta, tmdbId: null, via: 'cinemeta' };
-    return { meta: null, tmdbId, via };
+    return {
+      meta: null,
+      tmdbId: candidates.length ? candidates[0].tmdbId : null,
+      via: candidates.length ? candidates[0].via : null,
+    };
   } catch (e) {
     return { meta: null, tmdbId: null, via: null, error: e.message };
   }
@@ -193,7 +232,7 @@ async function resolveMeta(imdbId, type, { key, fetchFn, tmdbIdForImdb }) {
 //     season-0 specials ride along, exactly as Cinemeta lists them.
 async function fetchMetaFromCinemeta(imdbId, type, fetchFn) {
   const url = `https://v3-cinemeta.strem.io/meta/${type}/${imdbId}.json`;
-  const res = await fetchFn(url);
+  const res = await timedFetch(fetchFn, url);
   if (!res.ok) return null;
   const data = await res.json();
   const c = data && data.meta;

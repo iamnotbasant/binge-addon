@@ -17,15 +17,21 @@ function catalogs() {
   // load (each serverless invocation), never hardcoded.
   const bigYear = new Date().getFullYear();
   const bigName = `Big Announcements ${bigYear}–${bigYear + 1}`;
-  // v1.1.7: every catalog is searchable (`extra: search`, not required
-  // so rows still serve as Board/Discover feeds). Search queries TMDB
+  // v1.1.7: catalogs are searchable (`extra: search`, not required so
+  // rows still serve as Board/Discover feeds). Search queries TMDB
   // live (lib/search.js) — it does NOT filter the fixed rows, because
-  // a title like Reacher is in none of them. Verified shape against
-  // stremio-addon-sdk 1.6.10 docs/api/responses/manifest.md:
-  // "If your catalog supports full text searching, set
-  // `extra: [{ name: "search", isRequired: false }]`".
+  // a title like Reacher is in none of them.
+  // v1.8.3 (basant, 22 Dec 2026: ~18 s skeleton on search): search is
+  // declared on ONE movie + ONE series catalog only. The live search
+  // result depends only on type+query, never on which catalog was
+  // asked, so declaring it on all 20 made Nuvio fire 20 identical
+  // TMDB searches and wait for the slowest. Two searchable catalogs
+  // = two requests, same results. (lib/search.js also dedupes/caches
+  // identical searches as a second line of defence.)
+  const SEARCHABLE = new Set(['trending-indian-movie', 'trending-indian-series']);
   const push = (id, name, type) => list.push({
-    type, id, name, extra: [{ name: 'search', isRequired: false }],
+    type, id, name,
+    ...(SEARCHABLE.has(id) ? { extra: [{ name: 'search', isRequired: false }] } : {}),
   });
   // --- Watchable rows first ---
   // #1 Trending in India
@@ -82,7 +88,7 @@ function catalogs() {
 
 const MANIFEST = {
   id: 'com.bharatstreams',
-  version: '1.8.1',
+  version: '1.8.3',
   name: 'Binge Addon',
   description:
     'Free Hindi-first Indian catalogs and streams. Trending India + Worldwide, New Releases — India + Worldwide, India Buzzing Now, Fresh Digital Drops, Latest Indian Movies & Web Series, Hindi Dubbed Movies & Series, Indian TV & Reality Shows, Releasing Next 30 Days, Big Announcements, Returning Soon and Now in Theatres, with Hindi 1080p streams first. This product uses the TMDB API but is not endorsed or certified by TMDB.',

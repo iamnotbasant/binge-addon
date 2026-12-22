@@ -50,7 +50,7 @@ const daysStr = (n) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10)
     eq(list[4].id, 'india-buzzing-now-movie', 'buzz movie row at index 4 (right after new-releases)');
     eq(list[5].id, 'india-buzzing-now-series', 'buzz series row at index 5');
     eq(list[4].name, 'India Buzzing Now', 'buzz row name');
-    check(list[4].extra && list[4].extra[0].name === 'search', 'buzz rows searchable');
+    check(!list[4].extra, 'buzz rows not searchable (v1.8.3: search only on trending rows)'); // v1.8.3: search extra only on trending-indian-movie/series (20 identical searches made Nuvio wait ~18s)
     const cfg = defaultConfig();
     eq(JSON.stringify(cfg.knobs['india-buzzing-now']), '{"voteFloor":6,"voteCountFloor":10}', 'buzz knob defaults');
     eq(Object.keys(cfg.catalogs).length, 20, 'config carries 20 catalogs');

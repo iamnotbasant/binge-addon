@@ -39,7 +39,7 @@ console.log('=== 0. Manifest ===');
   eq(list[2].name, 'New Releases — India + Worldwide', 'movie row name');
   eq(list[3].name, 'New Releases — India + Worldwide', 'series row name');
   check(!list.some((c) => c.id === 'south-blockbusters-movie'), 'south-blockbusters-movie is gone from the manifest');
-  check(list.every((c) => c.extra && c.extra[0].name === 'search'), 'new rows carry the search extra like the rest');
+  check(list.filter((c) => c.extra).length === 2, 'search extra on 2 catalogs only (v1.8.3)'); // v1.8.3: search extra only on trending-indian-movie/series (20 identical searches made Nuvio wait ~18s)
 }
 
 // ---------------------------------------------------------------------------
