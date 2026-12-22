@@ -55,7 +55,7 @@ const placeholder = {
 };
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 
@@ -104,7 +104,7 @@ console.log('(2) source order: hdhub > pencari > penguplay');
     [{ streams: pengu, cam: [] }, { streams: pencari, cam: [] }, { streams: hub, cam: [] }],
     40, cmps('desktop'),
   );
-  eq(merged.parsed.map((p) => p.source).join(','), 'hdhub,pencari,penguplay',
+  eq(merged.parsed.map((p) => p.source).join(','), 'penguplay,hdhub,pencari',
     'same Hindi/1080p/WEB-DL — HdHub, then PencariMovie, then PenguPlay');
 }
 

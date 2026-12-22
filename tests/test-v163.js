@@ -65,7 +65,7 @@ const FRESH_R2 = (host, path) => `https://${host}/${path}?X-Amz-Algorithm=AWS4-H
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -117,9 +117,9 @@ eq(mergedE05.parsed.length, 2, 'E05 merges to 2 rows');
 // sabse upper, then others") — the 1.14 GB torrent now ranks above
 // the 588 MB HdHub direct link; Hindi-first still holds (both rows
 // carry Hindi, so source decides).
-eq(mergedE05.parsed[0].source, 'torrentio', 'torrent 1.14 GB ranks FIRST (v1.7.0 torrent-first)');
-eq(mergedE05.parsed[1].source, 'hdhub', 'HdHub 588 MB second (direct links below torrents)');
-check((mergedE05.parsed[1].size.value === 588.42 && mergedE05.parsed[1].size.unit === 'MB'), 'second row is the 588 MB HdHub file');
+eq(mergedE05.parsed[0].source, 'hdhub', 'v1.8.8 best-first: HdHub direct ranks FIRST');
+eq(mergedE05.parsed[1].source, 'torrentio', 'torrent 1.14 GB second');
+check((mergedE05.parsed[0].size.value === 588.42 && mergedE05.parsed[0].size.unit === 'MB'), 'first row is the 588 MB HdHub file');
 
 // Resolution still outranks source: a Hindi 720p HdHub must NOT beat a
 // Hindi 1080p torrent on desktop.
@@ -131,8 +131,8 @@ const hdhub720 = [{
 const h720 = processSourceStreams('hdhub', hdhub720, desk);
 const mergedRes = mergeStreamResults(
   [{ streams: t05.kept, cam: t05.cam }, { streams: h720.kept, cam: h720.cam }], 40, deskCmps);
-eq(mergedRes.parsed[0].source, 'torrentio', 'desktop: 1080p torrent still beats 720p HdHub (resolution outranks source)');
-eq(mergedRes.parsed[0].resolution, 1080, 'first row is 1080p');
+eq(mergedRes.parsed[0].source, 'hdhub', 'desktop: 720p HdHub direct beats 1080p torrent (v1.8.8 direct-first, torrent last)');
+eq(mergedRes.parsed[0].resolution, 720, 'first row is the 720p direct');
 
 // Language still outranks source: an English-only HdHub must NOT beat a
 // Hindi torrent.

@@ -95,10 +95,10 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // 2a. Movie search: order kept, no-imdb item skipped, failure skipped.
   {
     const results = [
-      { id: 101, title: 'Jailer 2', release_date: '2026-10-15', poster_path: '/j2.jpg', overview: 'Tiger is back.' },
-      { id: 102, title: 'Jailer', release_date: '2023-08-10', poster_path: '/j1.jpg', overview: 'First one.' },
-      { id: 103, title: 'No Imdb Film', release_date: '2020-01-01', poster_path: '/x.jpg', overview: 'No external id.' },
-      { id: 104, title: 'Broken Ids Film', release_date: '2019-01-01', poster_path: '/y.jpg', overview: 'external_ids 500s.' },
+      { id: 101, media_type: 'movie', title: 'Jailer 2', release_date: '2026-10-15', poster_path: '/j2.jpg', overview: 'Tiger is back.' },
+      { id: 102, media_type: 'movie', title: 'Jailer', release_date: '2023-08-10', poster_path: '/j1.jpg', overview: 'First one.' },
+      { id: 103, media_type: 'movie', title: 'No Imdb Film', release_date: '2020-01-01', poster_path: '/x.jpg', overview: 'No external id.' },
+      { id: 104, media_type: 'movie', title: 'Broken Ids Film', release_date: '2019-01-01', poster_path: '/y.jpg', overview: 'external_ids 500s.' },
     ];
     const stub = stubFetchFactory(results, { 101: 'tt33318732', 102: 'tt11634112' }, ['104']);
     const { metas } = await searchCatalogs('movie', 'jailer', stub);
@@ -108,28 +108,28 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
     eq(metas[1].id, 'tt11634112', 'second = Jailer (2023)');
     check(metas.every((m) => m.poster && m.poster.startsWith('https://image.tmdb.org/t/p/w342/')),
       'every meta has a w342 poster');
-    check(stub.seen.some((u) => u.includes('/search/movie?') && u.includes('query=jailer')),
-      'movie search hits TMDB /search/movie with the query');
+    check(stub.seen.some((u) => u.includes('/search/multi?') && u.includes('query=jailer')),
+      'movie search hits TMDB /search/multi with the query (v1.8.4)');
     check(stub.seen.some((u) => u.includes('/movie/101/external_ids')),
       'IMDb id resolved via /movie/{id}/external_ids');
   }
 
-  // 2b. Series search hits /search/tv, Reacher maps to tt9288030.
+  // 2b. Series search via /search/multi (v1.8.4), Reacher maps to tt9288030.
   {
-    const results = [{ id: 201, name: 'Reacher', first_air_date: '2022-02-04', poster_path: '/r.jpg', overview: 'Drifter.' }];
+    const results = [{ id: 201, media_type: 'tv', name: 'Reacher', first_air_date: '2022-02-04', poster_path: '/r.jpg', overview: 'Drifter.' }];
     const stub = stubFetchFactory(results, { 201: 'tt9288030' });
     const { metas } = await searchCatalogs('series', 'reacher', stub);
     eq(metas.length, 1, 'series search returns 1 meta');
     eq(metas[0].id, 'tt9288030', 'Reacher IMDb id tt9288030');
     eq(metas[0].type, 'series', 'type series');
     eq(metas[0].year, '2022', 'Reacher year 2022');
-    check(stub.seen.some((u) => u.includes('/search/tv?')), 'series search hits TMDB /search/tv');
+    check(stub.seen.some((u) => u.includes('/search/multi?')), 'series search hits TMDB /search/multi (v1.8.4)');
   }
 
   // 2c. Cap: 25 TMDB results -> 20 metas max.
   {
     const results = Array.from({ length: 25 }, (_, i) => ({
-      id: 300 + i, title: `Film ${i}`, release_date: '2024-01-01', poster_path: '/p.jpg', overview: 'x',
+      id: 300 + i, media_type: 'movie', title: `Film ${i}`, release_date: '2024-01-01', poster_path: '/p.jpg', overview: 'x',
     }));
     const imdbMap = {};
     results.forEach((r) => { imdbMap[r.id] = `tt${1000000 + r.id}`; });
@@ -170,7 +170,7 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // ---------------------------------------------------------------------------
   console.log('=== 3. Manifest (search extra) ===');
   {
-    eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+    eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
     eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
     // v1.8.3: search declared on ONE movie + ONE series catalog only
     // (was all 20 — Nuvio fired 20 identical live searches, ~18 s

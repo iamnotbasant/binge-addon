@@ -90,21 +90,21 @@ const sizes = (list) => list.map((p) => p.size && p.size.value);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
 // --- (1) profile defaults ---
 console.log('(1) profile defaults');
 eqArr(DEFAULT_PROFILES.desktop.keyOrder,
-  ['language', 'host', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
-  'desktop keyOrder is the purana order + host demotion (v1.6.8 revert)');
+  ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
+  'desktop keyOrder is best-first score order (v1.8.8)');
 eqArr(DESKTOP_KEY_ORDER, DEFAULT_PROFILES.desktop.keyOrder, 'DESKTOP_KEY_ORDER matches desktop default');
 eq(DEFAULT_PROFILES.desktop.sizeDirection, 'asc', 'desktop size asc restored (smaller first)');
 eqArr(DEFAULT_PROFILES.desktop.sizeClassOrder, [0, 1, 2, 3], 'desktop size classes back on');
 eq(DEFAULT_PROFILES.desktop.maxRes, 1080, 'desktop cap stays 1080p');
 eqArr(DEFAULT_PROFILES.phone.keyOrder, KEY_ORDER, 'phone keyOrder unchanged');
-eqArr(KEY_ORDER, ['language', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
+eqArr(KEY_ORDER, ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'],
   'phone KEY_ORDER is the locked data-saving order');
 eq(DEFAULT_PROFILES.phone.sizeDirection, 'asc', 'phone size asc unchanged');
 eqArr(DEFAULT_PROFILES.phone.sizeClassOrder, [0, 1, 2, 3], 'phone size classes unchanged');
@@ -179,7 +179,7 @@ console.log('(2) desktop purana-order units (v1.6.8 revert)');
     ]],
     ['torrentio', [mkT({ tier: 'WEB-DL', sizeGb: '2.00', tag: 'TORWEB' })]],
   ], desk);
-  eqArr(sizes(out), [2, 5.6, 24], 'desktop: torrent first (v1.7.0), hubcloud 24 GB demoted below torrent and pixeldrain');
+  eqArr(sizes(out), [5.6, 2, 24], 'desktop: pixeldrain direct first (v1.8.8 best-first), hubcloud 24 GB demoted last');
   check((out[2].raw.url || '').includes('hubcloud'), 'desktop: last row is the hubcloud link (kept, not dropped)');
 }
 {
@@ -189,8 +189,8 @@ console.log('(2) desktop purana-order units (v1.6.8 revert)');
     ['torrentio', [mkT({ tier: 'BluRay', sizeGb: '6.00', tag: 'TORBR' })]],
     ['hdhub', [mkH({ host: 'PixelDrain', sizeGb: '5.60', url: 'https://pixeldrain.dev/api/file/live2?download', tag: 'PDBR' })]],
   ], desk);
-  eq(out[0].source, 'torrentio',
-    'desktop: torrent BluRay above HdHub pixeldrain (v1.7.0 torrent-first)');
+  eq(out[0].source, 'hdhub',
+    'desktop: HdHub pixeldrain above torrent BluRay (v1.8.8 best-first)');
 }
 
 // --- (3) phone regression ---
@@ -273,7 +273,7 @@ console.log('(4) normalizeProfiles migration');
   // A v3 doc is current: custom desktop order is preserved.
   const customOrder = ['language', 'tier', 'resolution', 'source', 'size', 'seeders'];
   const v3 = {
-    version: 3,
+    version: 4,
     profiles: {
       desktop: {
         label: 'Desktop / Laptop', maxRes: 1080,
@@ -287,7 +287,7 @@ console.log('(4) normalizeProfiles migration');
     custom: {},
   };
   const out = normalizeProfiles(v3);
-  eqArr(out.profiles.desktop.keyOrder, customOrder, 'v3 doc: custom desktop keyOrder preserved');
+  eqArr(out.profiles.desktop.keyOrder, customOrder, 'v4 doc: custom desktop keyOrder preserved');
   eq(out.profiles.desktop.sizeDirection, 'desc', 'v3 doc: custom desktop sizeDirection preserved');
 }
 
@@ -309,9 +309,9 @@ console.log('(5) DPS-style end-to-end (desktop)');
   ], desk);
   // v1.7.0 torrent-first: torrents size-asc on top, then the
   // pixeldrain direct link, hubcloud last size-asc.
-  eqArr(sizes(out), [2.04, 2.56, 3.32, 5.62, 17.38, 23.95],
+  eqArr(sizes(out), [5.62, 2.04, 2.56, 3.32, 17.38, 23.95],
     'DPS desktop: torrents size-asc first (v1.7.0), pixeldrain after, hubcloud last size-asc');
-  eq(out[0].source, 'torrentio', 'DPS desktop #1 is the smallest torrent');
+  eq(out[0].source, 'hdhub', 'DPS desktop #1 is the direct pixeldrain (v1.8.8 best-first)');
 }
 
 console.log(fail === 0 ? 'RESULT: ALL CHECKS PASS' : `RESULT: ${fail} CHECK(S) FAILED`);

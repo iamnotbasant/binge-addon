@@ -33,14 +33,14 @@ const cmp = (a, b) => compareWithProfile(a, b, DEFAULT_PROFILES.desktop);
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
 // --- (1) defaults ---
 console.log('(1) defaults');
 eq(DEFAULT_PROFILES.desktop.keyOrder.join(','),
-  'language,host,resolution,source,sizeClass,tier,size,seeders',
+  'language,host,transport,score,resolution,source,sizeClass,tier,size,seeders',
   'desktop keyOrder = purana order + host demotion');
 eq(DESKTOP_KEY_ORDER.join(','), DEFAULT_PROFILES.desktop.keyOrder.join(','),
   'DESKTOP_KEY_ORDER matches default');
@@ -50,12 +50,12 @@ eq(DEFAULT_PROFILES.desktop.sizeDirection, 'asc', 'desktop smaller file first ag
 eq(DEFAULT_PROFILES.desktop.tierOrder[0], 'Remux',
   'tier order back to original (size class does the Remux demotion)');
 eq(DEFAULT_PROFILES.phone.keyOrder.join(','),
-  'language,resolution,source,sizeClass,tier,size,seeders',
+  'language,host,transport,score,resolution,source,sizeClass,tier,size,seeders',
   'phone order untouched');
 eq(DEFAULT_PROFILES.tv.keyOrder.join(','),
-  'language,tier,resolution,source,size,seeders',
+  'language,host,transport,score,tier,resolution,source,size,seeders',
   'TV order untouched');
-eq(defaultProfiles().version, 3, 'profiles doc version 3');
+eq(defaultProfiles().version, 4, 'profiles doc version 4 (v1.8.8 score migration)');
 
 // --- (2) desktop units ---
 console.log('(2) desktop units');

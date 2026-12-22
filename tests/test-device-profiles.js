@@ -104,12 +104,12 @@ const viaNew = processSourceStreams('torrentio', mixed.map((r) => ({ ...r })), {
 eq(desc(viaNew.kept).join(' | '), desc(viaOld.kept).join(' | '),
   'desktop profile sort == compareParsed sort on the same mixed list');
 eq(desc(viaNew.kept).join(' | '),
-  '1080p BluRay | 1080p WEBRip | 1080p HDRip | 1080p | 1080p WEB-DL | 1080p BluRay | 720p BluRay | 720p HDRip',
+  '1080p BluRay | 1080p WEBRip | 1080p HDRip | 1080p WEB-DL | 1080p | 1080p BluRay | 720p BluRay | 720p HDRip',
   'desktop order (v1.6.8 purana revert): 1080p first, efficient size class inside, tier inside class, oversized 32.18 GB demoted, 720p last');
 eq(desc(viaNew.kept)[0], '1080p BluRay', 'desktop top is a BluRay');
 eq(formatStream(viaNew.kept[0]).description.split('\n')[2], 'Size: 2.01 GB',
   'desktop top is the efficient 2.01 GB BluRay (v1.6.8 purana order: efficient class first, oversized demoted)');
-eq(desc(viaNew.kept)[3], '1080p', 'the no-tier 1080p row sits below the tiered efficient-class rows (index 3)');
+eq(desc(viaNew.kept)[3], '1080p WEB-DL', 'v1.8.8 score: tiered WEB-DL above no-tier row (index 3)');
 eq(desc(viaNew.kept)[viaNew.kept.length - 1], '720p HDRip', 'desktop last is a 720p row (resolution key: all 1080p first)');
 check(viaNew.kept.every((p) => p.resolution !== 2160), 'desktop keeps zero 2160p');
 
@@ -169,8 +169,8 @@ const tvRows = [
 const tv = processSourceStreams('torrentio', tvRows, { maxRes: 2160, profileCfg: DEFAULT_PROFILES.tv });
 eq(tv.kept.length, 8, 'TV keeps all 8 rows — 2160p is allowed');
 eq(desc(tv.kept).join(' | '),
-  '2160p BluRay HDR | 2160p BluRay HDR | 1080p BluRay | 1080p BluRay | 720p BluRay | 2160p WEB-DL | 1080p WEB-DL | 2160p WEBRip',
-  'TV order: tier first (Remux > BluRay > WEB-DL > WEBRip), then resolution desc, then size DESC inside tier+res');
+  '2160p BluRay HDR | 2160p BluRay HDR | 2160p WEB-DL | 2160p WEBRip | 1080p BluRay | 1080p BluRay | 1080p WEB-DL | 720p BluRay',
+  'TV order (v1.8.8 score: 2160p block first): tier first (Remux > BluRay > WEB-DL > WEBRip), then resolution desc, then size DESC inside tier+res');
 eq(formatStream(tv.kept[0]).description.split('\n')[2], 'Size: 55.2 GB',
   'TV top is the BIGGEST 2160p Remux (55.2 GB), not the smallest');
 check(tv.kept[0].resolution === 2160 && tv.kept[0].visual.includes('Remux'), 'TV top is a 2160p Remux-tagged stream');

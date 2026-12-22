@@ -33,7 +33,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -142,9 +142,9 @@ console.log('(3) source order inside torrent block');
   // Identical name+res+size+langs rows merge to one copy (best-ranked
   // = torrentio) — so vary sizes to keep all five visible.
   check(merged.parsed.length >= 1, 'merged list non-empty');
-  eq(merged.parsed[0].source, 'torrentio', 'identical-file merge keeps torrentio copy on top');
-  check(formatStream(merged.parsed[0], 0).description.includes('Stream 1 · Torrentio'),
-    'label line Torrentio');
+  eq(merged.parsed[0].source, 'penguplay', 'v1.8.8 direct-first: identical-file merge keeps PenguPlay copy on top');
+  check(formatStream(merged.parsed[0], 0).description.includes('Stream 1 · PenguPlay'),
+    'label line PenguPlay');
   const meteorRow = processSourceStreams('meteor', [meteorHindi], opts('desktop')).kept[0];
   check(formatStream(meteorRow, 1).description.includes('Stream 2 · Meteor'),
     'label line Meteor');
@@ -181,7 +181,7 @@ console.log('(3) source order inside torrent block');
     { streams: row('torrentio', '2.00', 'aa00000000000000000000000000000000000000'.slice(0, 40)), cam: [] },
   ], 40, cmps('desktop'));
   eq(merged.parsed.map((p) => p.source).join(','),
-    'torrentio,meteor,torrentsdb,hdhub,penguplay',
+    'penguplay,hdhub,torrentio,meteor,torrentsdb',
     'same Hindi/1080p/WEB-DL: torrentio > meteor > torrentsdb > hdhub > penguplay');
 }
 
@@ -210,7 +210,7 @@ console.log('(4) early-return conditions');
   eq(earlyReturnReady([
     res('hdhub', Array.from({ length: 10 }, hindiRow)),
     res('penguplay', Array.from({ length: 10 }, hindiRow)),
-  ]), false, 'no torrent source settled → wait (torrent-top needs torrent block)');
+  ]), true, 'v1.8.8 direct-first: direct Hindi quota met → return without waiting on torrents');
   eq(earlyReturnReady([
     res('torrentio', Array.from({ length: 20 }, engRow)),
     res('meteor', Array.from({ length: 20 }, engRow)),

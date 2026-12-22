@@ -388,7 +388,7 @@ console.log('=== 4. Live Cinemeta cross-check ===');
     eq(m.videos[0].title, 'A Look at the Series', 'Cinemeta video title from name');
     eq(m.videos[2].title, 'Masada', 'Cinemeta video S4E10 title');
     check(!JSON.stringify(m).includes('credits_cast'), 'no credits_cast leaks into mapped meta');
-    check(!JSON.stringify(m).includes('moviedb_id'), 'no moviedb_id leaks into mapped meta');
+    eq(m.moviedb_id, 64230, 'v1.8.8: moviedb_id carried for TMDB enrichment matching');
 
     const f2 = stubFetchFactory([['v3-cinemeta.strem.io/meta/movie/tt4468740', CINEMETA_PADDINGTION]]);
     const m2 = await fetchMetaFromCinemeta('tt4468740', 'movie', f2);

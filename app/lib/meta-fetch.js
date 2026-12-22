@@ -60,7 +60,7 @@ async function fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn) {
   const base = type === 'movie' ? 'movie' : 'tv';
   // include_image_language (v1.6.9): without it TMDB may not return
   // Hindi logos at all; pickLogo wants English > Hindi > any.
-  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,images,external_ids&include_image_language=en,hi,null`;
+  const url = `https://api.themoviedb.org/3/${base}/${tmdbId}?api_key=${key}&append_to_response=credits,aggregate_credits,images,external_ids&include_image_language=en,hi,null`;
   const res = await timedFetch(fetchFn, url);
   if (!res.ok) return null;
   const d = await res.json();
@@ -242,11 +242,16 @@ async function fetchMetaFromCinemeta(imdbId, type, fetchFn) {
     (typeof c.year === 'string' && c.year.slice(0, 4)) ||
     (typeof c.releaseInfo === 'string' && c.releaseInfo.slice(0, 4)) ||
     undefined;
+  // v1.8.8: keep ALL director names (joined), not just the first;
+  // writer rides along when Cinemeta sends it.
   const director = Array.isArray(c.director)
-    ? c.director[0]
+    ? (c.director.filter((n) => typeof n === 'string' && n).join(', ') || undefined)
     : typeof c.director === 'string'
       ? c.director
       : undefined;
+  const writer = Array.isArray(c.writer)
+    ? (c.writer.filter((n) => typeof n === 'string' && n).join(', ') || undefined)
+    : typeof c.writer === 'string' ? c.writer : undefined;
   const meta = {
     id: imdbId,
     type,
@@ -259,7 +264,18 @@ async function fetchMetaFromCinemeta(imdbId, type, fetchFn) {
     year,
     genres: Array.isArray(c.genres) ? c.genres : Array.isArray(c.genre) ? c.genre : [],
     cast: Array.isArray(c.cast) ? c.cast.slice(0, 10).filter((n) => typeof n === 'string') : [],
+    // v1.8.8: Cinemeta carries moviedb_id — pass it through with a
+    // TMDB link so enrichment can match fallback titles too.
+    moviedb_id: typeof c.moviedb_id === 'number' ? c.moviedb_id : undefined,
+    links: [
+      ...(typeof c.moviedb_id === 'number' ? [{
+        name: 'TMDB', category: 'tmdb',
+        url: `https://www.themoviedb.org/${type === 'series' ? 'tv' : 'movie'}/${c.moviedb_id}`,
+      }] : []),
+      { name: 'IMDb', category: 'imdb', url: `https://www.imdb.com/title/${imdbId}` },
+    ],
     director,
+    writer,
   };
   if (typeof c.runtime === 'string' && c.runtime) meta.runtime = c.runtime;
   else if (typeof c.runtime === 'number' && c.runtime > 0) meta.runtime = `${c.runtime} min`;

@@ -37,7 +37,14 @@ const TIER_NAMES = ['Remux', 'BluRay', 'WEB-DL', 'BDRip', 'WEBRip', 'HDRip', 'HD
 const RESOLUTIONS = [2160, 1080, 1080.1, 720, 480];
 const SIZE_CLASSES = [0, 1, 2, 3];
 // Phone order (data-saving, locked since v1.2.7 — do not reorder).
-const KEY_ORDER = ['language', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
+// v1.8.8 BEST-FIRST + DIRECT-FIRST (basant 22 Dec 2026: "PenguPlay
+// ya HdHub ko upar rakh sakte ho, torrent tum last mein rakh sakte
+// ho"): language > host > transport (direct before torrent) >
+// score. Hindi torrent still beats English direct (language first,
+// standing locked rule).
+// reversing torrent-first v1.7.0): language > host > score, then
+// the old keys as tiebreaks. See streamScore in lib/parse.js.
+const KEY_ORDER = ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
 // Desktop order: the ORIGINAL data-saving sequence (v1.2.7–v1.6.4),
 // restored in v1.6.8. Basant tried quality-first for one afternoon
 // (v1.6.5, 13 Dec 2026 — bigger file first, 32 GB Remux on top) and
@@ -48,11 +55,11 @@ const KEY_ORDER = ['language', 'resolution', 'source', 'sizeClass', 'tier', 'siz
 // smaller file first. The ONE v1.6.5 piece kept is 'host': dead
 // hubcloud links (400/404) stay demoted below every playable row —
 // that is a dead-link fix, not part of the order he rejected.
-const DESKTOP_KEY_ORDER = ['language', 'host', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
-const TV_KEY_ORDER = ['language', 'tier', 'resolution', 'source', 'size', 'seeders'];
+const DESKTOP_KEY_ORDER = ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
+const TV_KEY_ORDER = ['language', 'host', 'transport', 'score', 'tier', 'resolution', 'source', 'size', 'seeders'];
 // Every rank key the comparator knows — a stored keyOrder may use any
 // subset (desktop has no sizeClass, phone/TV have no host).
-const ALL_KEYS = ['language', 'host', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
+const ALL_KEYS = ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
 const PROFILE_IDS = ['desktop', 'phone', 'tv'];
 
 const DEFAULT_PROFILES = {
@@ -94,7 +101,7 @@ function defaultProfiles() {
     // so now a pre-v3 doc's desktop order fields (which may carry
     // the quality-first sequence) are ignored instead. Either way
     // the stored doc can never silently override his latest call.
-    version: 3,
+    version: 4,
     updatedAt: null,
     profiles: JSON.parse(JSON.stringify(DEFAULT_PROFILES)),
     custom: {},
@@ -155,6 +162,12 @@ function normalizeProfiles(stored) {
     // (resolution order, maxRes) and phone/TV are untouched. Once
     // the dashboard saves again the doc is v3 and desktop
     // customization works as before.
+    // v1.8.8: pre-v4 docs carry pre-score keyOrders (torrent-first
+    // source block) — force current keyOrder on every built-in so
+    // best-first scoring cannot be resurrected away by a stored doc.
+    if (!(typeof stored.version === 'number' && stored.version >= 4)) {
+      for (const id of PROFILE_IDS) out.profiles[id].keyOrder = [...DEFAULT_PROFILES[id].keyOrder];
+    }
     if (!(typeof stored.version === 'number' && stored.version >= 3)) {
       out.profiles.desktop.keyOrder = [...DEFAULT_PROFILES.desktop.keyOrder];
       out.profiles.desktop.sizeDirection = DEFAULT_PROFILES.desktop.sizeDirection;
@@ -168,6 +181,7 @@ function normalizeProfiles(stored) {
       if (!c || typeof c !== 'object') continue;
       const base = PROFILE_IDS.includes(c.base) ? c.base : 'desktop';
       const cfg = normalizeProfile(c, DEFAULT_PROFILES[base]);
+      if (!(typeof stored.version === 'number' && stored.version >= 4)) cfg.keyOrder = [...DEFAULT_PROFILES[base].keyOrder];
       if (base !== 'tv' && cfg.maxRes > 1080) cfg.maxRes = 1080;
       out.custom[slug] = {
         name: (typeof c.name === 'string' && c.name.trim()) ? c.name.trim().slice(0, 60) : slug,

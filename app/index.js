@@ -24,12 +24,12 @@ const { readCatalog, readCatalogMeta, readIdMap } = require('./lib/store');
 const { resolveMeta } = require('./lib/meta-fetch');
 const { searchCatalogs } = require('./lib/search');
 const { readConfig, writeConfig, effectiveCatalogs, normalizeConfig } = require('./lib/config');
-const { runWithRequest, getProfile } = require('./lib/device');
+const { runWithRequest, getProfile, getRequestContext } = require('./lib/device');
 const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = require('./lib/profiles');
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.8.3';
+const VERSION = '1.8.8';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -49,7 +49,9 @@ builder.defineCatalogHandler(async ({ type, id, extra }) => {
   const q = extra && typeof extra.search === 'string' ? extra.search.trim() : '';
   if (q) {
     const { metas } = await searchCatalogs(type, q);
-    return { metas, cacheMaxAge: 3600, staleError: 3600 };
+    // v1.8.4: 300 s, not 3600 — a 1 h client cache kept showing
+    // pre-fix duplicate search rows after v1.8.3 shipped.
+    return { metas, cacheMaxAge: 300, staleError: 300 };
   }
   const metas = await readCatalog(id);
   if (!metas) {
@@ -105,7 +107,13 @@ builder.defineStreamHandler(async ({ type, id }) => {
   // v1.7.8 health-check: probe the top direct-HTTP rows (800 ms
   // budget, fail-open) and demote definitively dead links below
   // every playable row — "working stream sabse upper".
-  const { parsed, demoted } = await healthCheckDemote(mergedParsed);
+  const health = await healthCheckDemote(mergedParsed);
+  // v1.8.8 fastest-first: re-sort alive rows with probe latency in
+  // the score; dead rows stay demoted below every alive row.
+  const aliveRows = health.parsed.filter((p) => !p.healthDead)
+    .sort((a, b) => compareWithProfile(a, b, prof));
+  const parsed = [...aliveRows, ...health.parsed.filter((p) => p.healthDead)];
+  const demoted = health.demoted;
   if (demoted) console.log(`[binge-addon] stream ${type}/${id}: health-check demoted ${demoted} dead row(s)`);
   // v1.2.1: the display format is the locked v1.1.3 Telegram shape
   // (name line + Quality/Audio/Size), plus the v1.6.6 last line
@@ -147,7 +155,41 @@ async function tmdbIdForImdb(imdbId) {
   return reverseIdMapCache.map[imdbId] || null;
 }
 
+
+// v1.8.8 STREAM PREWARM (basant: "dadadam" instant opening): when a
+// movie meta page is requested, fire a background self-request to
+// the stream endpoint (same profile prefix + UA) so the 240 s edge
+// cache is warm before Play. Fire-and-forget: meta response never
+// waits; dedupe map (4 min, matching stream cache) stops storms;
+// the self-request is a separate invocation, so it completes and
+// edge-caches even after this response returns. Series skipped —
+// episode id is unknown at meta time.
+const prewarmSeen = new Map(); // key -> at
+function prewarmStreams(type, id) {
+  try {
+    if (type !== 'movie' || !/^tt\d+$/.test(id)) return;
+    const ctx = getRequestContext();
+    if (!ctx.host) return;
+    const profileId = getProfile();
+    const key = `${profileId}:${type}:${id}`;
+    const now = Date.now();
+    if (prewarmSeen.has(key) && now - prewarmSeen.get(key) < 240 * 1000) return;
+    prewarmSeen.set(key, now);
+    if (prewarmSeen.size > 200) {
+      for (const [k, at] of prewarmSeen) if (now - at >= 240 * 1000) prewarmSeen.delete(k);
+    }
+    let prefix = '';
+    if (profileId === 'phone' || profileId === 'tv') prefix = `/${profileId}`;
+    else if (typeof profileId === 'string' && profileId.startsWith('custom:')) prefix = `/p/${profileId.slice(7)}`;
+    const url = `${ctx.proto || 'https'}://${ctx.host}${prefix}/stream/${type}/${id}.json`;
+    fetch(url, { headers: { 'User-Agent': ctx.userAgent || 'BingeAddon-Prewarm' } })
+      .then((r) => { if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); })
+      .catch(() => {});
+  } catch (e) { /* prewarm must never break meta */ }
+}
+
 builder.defineMetaHandler(async ({ type, id }) => {
+  prewarmStreams(type, id);
   if (!/^tt\d+$/.test(id)) return { meta: null };
   const key = process.env.TMDB_API_KEY;
   if (!key) {

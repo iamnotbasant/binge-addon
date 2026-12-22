@@ -164,7 +164,9 @@ const EARLY_MIN_HINDI_CLEAN = 8;
 function earlyReturnReady(collected, activeNames) {
   if (!collected || collected.length < EARLY_MIN_SETTLED) return false;
   const torrentIn = collected.some((r) => TORRENT_SOURCES.has(r.name) && r.streams && r.streams.length > 0);
-  if (!torrentIn) return false;
+  // v1.8.8 direct-first: torrent rows sit last, so once direct
+  // sources alone carry the Hindi quota, don't wait on slow torrent
+  // sources (checked below after counting).
   // Default (no active list supplied): assume direct sources are
   // enabled, so the v1.8.0 condition applies — production always
   // passes the real active list.
@@ -172,12 +174,23 @@ function earlyReturnReady(collected, activeNames) {
   const directNeeded = Math.min(2, active.filter((n) => DIRECT_SOURCES.has(n)).length);
   const directSettled = collected.filter((r) => DIRECT_SOURCES.has(r.name)).length;
   if (directSettled < directNeeded) return false;
+  // v1.8.8: PenguPlay is the top direct preference — if enabled,
+  // wait for it to settle (its own 3.5 s timeout bounds the wait),
+  // else HdHub+PencariMovie meet the quota first and PenguPlay
+  // rows never appear (live Dangal: 0 PenguPlay rows).
+  if (active.includes('penguplay') && !collected.some((r) => r.name === 'penguplay')) return false;
   let hindi = 0;
+  let hindiDirect = 0;
   for (const r of collected) {
     for (const p of r.streams || []) {
-      if (p.langs && p.langs.has('hindi')) hindi++;
+      if (p.langs && p.langs.has('hindi')) {
+        hindi++;
+        if (DIRECT_SOURCES.has(r.name)) hindiDirect++;
+      }
     }
   }
+  if (hindiDirect >= EARLY_MIN_HINDI_CLEAN) return true;
+  if (!torrentIn) return false;
   return hindi >= EARLY_MIN_HINDI_CLEAN;
 }
 
@@ -290,7 +303,19 @@ function mergeStreamResults(results, cap, cmps) {
   const dedupedClean = dedupe(clean);
   const mergedClean = mergeDuplicates(dedupedClean);
   if (mergedClean.merged) console.log(`[binge-addon] mergeStreamResults: merged ${mergedClean.merged} duplicate rows`);
-  const parsedClean = mergedClean.list.slice(0, cap);
+  // v1.8.8: per-source cap 12 with backfill — PencariMovie alone
+  // returned 36/40 rows on Dangal, flooding out other sources.
+  // Best 12 per source first (list pre-sorted), overflow backfills
+  // remaining slots so single-source titles still reach the cap.
+  const perSource = new Map();
+  const firstPass = [];
+  const overflow = [];
+  for (const p of mergedClean.list) {
+    const n = (perSource.get(p.source) || 0) + 1;
+    perSource.set(p.source, n);
+    (n <= 12 ? firstPass : overflow).push(p);
+  }
+  const parsedClean = [...firstPass, ...overflow].slice(0, cap);
   if (parsedClean.length) return { parsed: parsedClean, usedCam: false };
   cam.sort(compareCamFn);
   const dedupedCam = dedupe(cam);
@@ -313,7 +338,7 @@ function mergeStreamResults(results, cap, cmps) {
 // Whole check is budget-capped (HEALTH_BUDGET_MS) so it cannot undo
 // the v1.7.4 early-return speed; the 240 s stream edge-cache caches
 // the result with the list. opts.fetchFn is injectable for tests.
-const HEALTH_TOP_N = 5;
+const HEALTH_TOP_N = 12; // v1.8.8: probe more direct rows for latency ranking
 const HEALTH_BUDGET_MS = 800;
 const HEALTH_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 async function probeUrl(url, headers, fetchFn, deadlineMs) {
@@ -362,16 +387,19 @@ async function healthCheckDemote(parsed, opts = {}) {
   const verdicts = await Promise.all(candidates.map(async (p) => {
     const proxyHeaders = (p.raw.behaviorHints && p.raw.behaviorHints.proxyHeaders
       && p.raw.behaviorHints.proxyHeaders.request) || {};
+    const t0 = Date.now();
     const status = await probeUrl(p.raw.url, proxyHeaders, fetchFn, deadlineMs);
+    p.healthMs = Date.now() - t0; // v1.8.8 fastest-first latency
     const dead = status === 404 || status === 410 || (status !== null && status >= 500);
+    if (dead) p.healthDead = true;
     return { p, status, dead };
   }));
   const deadSet = new Set(verdicts.filter((v) => v.dead).map((v) => v.p));
-  if (!deadSet.size) return { parsed, demoted: 0 };
+  if (!deadSet.size) return { parsed, demoted: 0, probed: verdicts.length };
   for (const v of verdicts) {
     if (v.dead) console.log(`[binge-addon] health-check: demoting ${v.p.source} row (HTTP ${v.status}) "${v.p.displayTitle || ''}"`);
   }
   const alive = parsed.filter((p) => !deadSet.has(p));
   const dead = parsed.filter((p) => deadSet.has(p));
-  return { parsed: [...alive, ...dead], demoted: dead.length };
+  return { parsed: [...alive, ...dead], demoted: dead.length, probed: verdicts.length };
 }

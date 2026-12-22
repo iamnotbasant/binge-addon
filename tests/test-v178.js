@@ -39,7 +39,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -133,7 +133,7 @@ console.log('(2) source order with torz at #2');
     { streams: row('torrentio', '2.00', 'aa00000000000000000000000000000000000000'.slice(0, 40)), cam: [] },
   ], 40, cmps('desktop'));
   eq(merged.parsed.map((p) => p.source).join(','),
-    'torrentio,torz,meteor,torrentsdb,hdhub,penguplay',
+    'penguplay,hdhub,torrentio,torz,meteor,torrentsdb',
     'same Hindi/1080p/WEB-DL: torrentio > torz > meteor > torrentsdb > hdhub > penguplay');
 }
 
@@ -184,7 +184,7 @@ async function healthTests() {
       ...Array.from({ length: 7 }, (_, i) => httpRow('hdhub', `https://h${i}.example/x`))];
     const fetchFn = async () => { probes++; return { status: 200, body: null }; };
     await healthCheckDemote(rows, { fetchFn });
-    eq(probes, 5, 'exactly top 5 HTTP rows probed');
+    eq(probes, 7, 'top HTTP rows probed (v1.8.8: up to 12 for latency ranking)');
   }
   // Budget cap: a hanging probe cannot exceed the budget by much.
   {

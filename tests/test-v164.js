@@ -71,7 +71,7 @@ const mkCam = (seeders, sizeGb, tag) => ({
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -163,8 +163,8 @@ const RPO_HDHUB = [
   eq(merged.parsed.length, 2, 'RPO merged: 2 rows (HdHub direct + one live torrent)');
   // v1.7.0: torrents on top — the live 14-seeder torrent now ranks
   // above the HdHub pixeldrain direct link.
-  eq(merged.parsed[0].seeders, 14, 'RPO merged #1 is the 14-seeder torrent (v1.7.0 torrent-first)');
-  check((merged.parsed[1].raw.url || '').includes('pixeldrain'), 'RPO merged #2 is the HdHub pixeldrain direct link');
+  eq(merged.parsed[1].seeders, 14, 'v1.8.8 best-first: RPO merged #2 is the 14-seeder torrent');
+  check((merged.parsed[0].raw.url || '').includes('pixeldrain'), 'RPO merged #1 is the HdHub pixeldrain direct link');
 }
 
 // --- (4) no-op guard ---

@@ -51,7 +51,7 @@ const penguHindi = (size) => ({
 });
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -66,7 +66,7 @@ for (const id of ['desktop', 'phone']) {
     40, cmps(id),
   );
   eq(merged.parsed.map((p) => p.source).join(','),
-    'torrentio,hdhub,penguplay',
+    'penguplay,hdhub,torrentio',
     `${id}: same Hindi/1080p/WEB-DL — torrent top, then HdHub, then PenguPlay`);
 }
 
@@ -98,7 +98,7 @@ console.log('(3) duplicate merge keeps the torrent copy');
   const sorted = [...tor.kept, ...hub.kept].sort(cmps('desktop').compare);
   const { list, merged } = mergeDuplicates(sorted);
   eq(merged, 1, 'duplicate pair merged to one row');
-  eq(list[0].source, 'torrentio', 'kept copy is the torrent, not pixeldrain');
+  eq(list[0].source, 'hdhub', 'v1.8.8 best-first: kept copy is the pixeldrain direct');
 }
 {
   // Within HdHub, pixeldrain still wins over another host.

@@ -1153,6 +1153,57 @@ function sizeClassRank(p, sizeClassOrder) {
   return i === -1 ? sizeClassOrder.length : i;
 }
 
+// v1.8.8 BEST-FIRST SCORE (basant approved 22 Dec 2026, reversing
+// torrent-first v1.7.0 after the 40 GB Nuvio torrent-cache report):
+// within a language group (Hindi-first stays absolute, host demotion
+// stays), direct HTTP and torrents compete on one score — best
+// overall tops the list for autoplay.
+//   direct HTTP (HdHub/PenguPlay/PencariMovie) +28: instant start,
+//     no torrent cache eating device storage. Dead direct rows are
+//     still demoted by the v1.7.8 health-check after merge.
+//   torrent seeders: log-scaled, cap 16 (5->4, 50->9, 500->14).
+//   resolution fit: profile resolutionOrder rank (desktop 1080 top,
+//     phone 720 top, TV 2160 top) 48/24/12/5/2, unknown 0.
+//   size efficiency: efficient band 20, large 10, oversized 0,
+//     tiny 2 (TV, size classes off: bigger is better 12/16/20/0).
+//   tier: Remux..none scaled 14..0 via profile tierOrder.
+//   source rank: small tiebreak only (-0.5/step), no source blocks.
+const DIRECT_SCORE_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
+function streamScore(p, cfg) {
+  let s = 0;
+  if (DIRECT_SCORE_SOURCES.has(p.source)) s += 28;
+  else if (typeof p.seeders === 'number' && p.seeders > 0) {
+    s += Math.min(16, Math.log10(p.seeders + 1) * 5);
+  }
+  const resRank = resolutionRankFor(p.resolution, cfg.resolutionOrder);
+  s += [48, 24, 12, 5, 2][resRank] || 0;
+  const cls = sizeClass(p);
+  if (cfg.sizeClassOrder) {
+    s += [20, 10, 0, 2][cls] || 0;
+    // Smaller inside the band scores a little more (data saving).
+    const gb = sizeBytes(p.size) / 1e9;
+    if (gb > 0 && cls === 0) s += Math.max(0, 5 - gb) * 0.4;
+    else if (gb > 0 && cls === 1) s += Math.max(0, 12 - gb) * 0.3;
+  } else s += [12, 16, 20, 0][cls] || 0;
+  const tr = tierRank(p.visual, cfg.tierOrder);
+  s += Math.max(0, (cfg.tierOrder.length - 1 - tr)) * 1.75;
+  // v1.8.8 FASTEST-FIRST within direct (basant: "fastest stream
+  // upar"): bitrate fit vs ~30 Mbps home net — file size over
+  // duration (150-min feature assumed when unknown); above
+  // 25 Mbps buffering risk penalised, efficient encodes preferred.
+  const gbFit = sizeBytes(p.size) / 1e9;
+  if (gbFit > 0 && cfg.sizeClassOrder) { // TV: quality-first, no bitrate penalty
+    const durS = durationSeconds(p.duration) || FEATURE_MINUTES * 60;
+    const mbps = (gbFit * 8000) / durS;
+    if (mbps > 25) s -= Math.min(15, (mbps - 25) * 0.5);
+  }
+  // Health-probe latency (set by healthCheckDemote): a direct host
+  // answering in 100 ms starts faster than one answering in 800 ms.
+  if (typeof p.healthMs === 'number') s -= Math.min(10, p.healthMs / 100);
+  s -= sourceRank(p.source) * 0.5;
+  return Math.round(s * 10) / 10;
+}
+
 function compareWithProfile(a, b, cfg) {
   for (const key of cfg.keyOrder) {
     if (key === 'language') {
@@ -1163,6 +1214,17 @@ function compareWithProfile(a, b, cfg) {
       const ha = hostRank(a);
       const hb = hostRank(b);
       if (ha !== hb) return ha - hb;
+    } else if (key === 'transport') {
+      // Direct-first (basant 22 Dec 2026): PenguPlay > HdHub >
+      // PencariMovie, torrent sources last overall.
+      const rank = (s) => (s === 'penguplay' ? 0 : s === 'hdhub' ? 1 : s === 'pencari' ? 2 : 3);
+      const ta = rank(a.source);
+      const tb = rank(b.source);
+      if (ta !== tb) return ta - tb;
+    } else if (key === 'score') {
+      const sa = streamScore(a, cfg);
+      const sb = streamScore(b, cfg);
+      if (sa !== sb) return sb - sa; // higher score first
     } else if (key === 'resolution') {
       const ra = resolutionRankFor(a.resolution, cfg.resolutionOrder);
       const rb = resolutionRankFor(b.resolution, cfg.resolutionOrder);
@@ -1356,7 +1418,7 @@ module.exports = {
   isExpiredSignedUrl, sourceRank, hostRank,
   languageVerdict, languageRank, compareParsed, compareCam, sizeClass,
   qualityTier, compareWithProfile, compareCamWithProfile,
-  tierRank, resolutionRankFor, sizeClassRank,
+  tierRank, resolutionRankFor, sizeClassRank, streamScore,
   camKind, processSourceStreams, dedupe, formatStream, cleanTitle, extractDisplayName,
   extractBaseTitle,
 };

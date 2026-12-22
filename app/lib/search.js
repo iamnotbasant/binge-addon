@@ -15,7 +15,17 @@
 const TMDB_IMG = 'https://image.tmdb.org/t/p';
 const SEARCH_CAP = 20;
 
-// v1.8.3 SEARCH SPEED (basant, 22 Dec 2026: ~18 s of skeleton rows):
+// v1.8.4 SEARCH TYPE FILTER (basant, 22 Dec 2026: Fool Night showed
+// TWICE — Movies row + Series row). Root cause verified live: TMDB
+// lists Fool Night as BOTH a movie entry and a tv entry sharing one
+// IMDb id (tt43613803), so the old separate /search/movie +
+// /search/tv each returned it under its own label. Fix: ONE
+// /search/multi per query (pages 1-2, shared by both catalogs),
+// strict media_type filter (person results dropped), dedupe by IMDb
+// id within a list, and cross-type dedupe — an IMDb id that appears
+// as a series is dropped from the movie list (a series entered as a
+// movie duplicate is the reported bug; the series entry carries the
+// episodes). Ordering stays TMDB's multi relevance order.
 // every catalog declared `search`, so Nuvio fired the SAME live TMDB
 // search once per catalog (20 requests, each = 1 search + up to 20
 // external_ids calls) and waited on the slowest. Two fixes: the
@@ -28,8 +38,8 @@ const SEARCH_CAP = 20;
 // returns empty rows instead of an endless skeleton.
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 const SEARCH_TIMEOUT_MS = 4000;
-const searchCache = new Map(); // `${type}:${q}` -> { at, metas }
-const searchInflight = new Map(); // `${type}:${q}` -> Promise<{metas}>
+const searchCache = new Map(); // q -> { at, byType: {movie, series} }
+const searchInflight = new Map(); // q -> Promise<byType>
 function clearSearchCache() { searchCache.clear(); searchInflight.clear(); }
 function timedFetch(fetchFn, url) {
   const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
@@ -59,61 +69,84 @@ function mapSearchResult(type, item, imdbId) {
 // fetchFn is injectable so tests can stub TMDB offline.
 async function searchCatalogs(type, query, fetchFn = fetch) {
   const q0 = typeof query === 'string' ? query.trim() : '';
-  if (fetchFn === fetch && q0 && (type === 'movie' || type === 'series')) {
-    const cacheKey = `${type}:${q0.toLowerCase()}`;
+  if (!q0 || (type !== 'movie' && type !== 'series')) return { metas: [] };
+  if (fetchFn === fetch) {
+    const cacheKey = q0.toLowerCase();
     const hit = searchCache.get(cacheKey);
-    if (hit && Date.now() - hit.at < SEARCH_CACHE_TTL_MS) return { metas: hit.metas };
-    if (searchInflight.has(cacheKey)) return searchInflight.get(cacheKey);
-    const run = searchCatalogsLive(type, query, fetchFn).then((r) => {
-      searchCache.set(cacheKey, { at: Date.now(), metas: r.metas });
-      searchInflight.delete(cacheKey);
-      return r;
-    }, (e) => { searchInflight.delete(cacheKey); throw e; });
-    searchInflight.set(cacheKey, run);
-    return run;
+    if (hit && Date.now() - hit.at < SEARCH_CACHE_TTL_MS) return { metas: hit.byType[type] };
+    if (!searchInflight.has(cacheKey)) {
+      const run = searchMultiLive(q0, fetchFn).then((byType) => {
+        searchCache.set(cacheKey, { at: Date.now(), byType });
+        searchInflight.delete(cacheKey);
+        return byType;
+      }, (e) => { searchInflight.delete(cacheKey); throw e; });
+      searchInflight.set(cacheKey, run);
+    }
+    const byType = await searchInflight.get(cacheKey);
+    return { metas: byType[type] };
   }
-  return searchCatalogsLive(type, query, fetchFn);
+  const byType = await searchMultiLive(q0, fetchFn);
+  return { metas: byType[type] };
 }
 
-async function searchCatalogsLive(type, query, fetchFn = fetch) {
-  const q = typeof query === 'string' ? query.trim() : '';
-  if (!q) return { metas: [] };
-  if (type !== 'movie' && type !== 'series') return { metas: [] };
+// One /search/multi run -> { movie: [...], series: [...] }.
+async function searchMultiLive(q, fetchFn = fetch) {
+  const empty = { movie: [], series: [] };
   const key = process.env.TMDB_API_KEY;
   if (!key) {
     console.log('[binge-addon] search: no TMDB_API_KEY, returning empty');
-    return { metas: [] };
+    return empty;
   }
   try {
-    const base = type === 'movie' ? 'movie' : 'tv';
-    const url = `https://api.themoviedb.org/3/search/${base}?api_key=${key}`
-      + `&query=${encodeURIComponent(q)}&include_adult=false&language=en-US&page=1`;
-    const res = await timedFetch(fetchFn, url);
-    if (!res.ok) {
-      console.log(`[binge-addon] search ${type}/${q}: TMDB HTTP ${res.status}`);
-      return { metas: [] };
-    }
-    const data = await res.json();
-    const results = (Array.isArray(data.results) ? data.results : []).slice(0, SEARCH_CAP);
+    const pageUrl = (p) => `https://api.themoviedb.org/3/search/multi?api_key=${key}`
+      + `&query=${encodeURIComponent(q)}&include_adult=false&language=en-US&page=${p}`;
+    const pages = await Promise.all([1, 2].map(async (p) => {
+      try {
+        const res = await timedFetch(fetchFn, pageUrl(p));
+        if (!res.ok) {
+          if (p === 1) console.log(`[binge-addon] search ${q}: TMDB HTTP ${res.status}`);
+          return [];
+        }
+        const data = await res.json();
+        return Array.isArray(data.results) ? data.results : [];
+      } catch (e) { return []; }
+    }));
+    const items = pages.flat().filter((it) => it
+      && (it.media_type === 'movie' || it.media_type === 'tv')
+      && (it.title || it.name));
     // Resolve each TMDB id to its IMDb id (external_ids). One failure
     // skips that item only — the rest still return.
-    const metas = (await Promise.all(results.map(async (item) => {
+    const resolved = (await Promise.all(items.map(async (item) => {
       try {
+        const base = item.media_type === 'movie' ? 'movie' : 'tv';
         const idRes = await timedFetch(fetchFn,
           `https://api.themoviedb.org/3/${base}/${item.id}/external_ids?api_key=${key}`);
         if (!idRes.ok) return null;
         const ids = await idRes.json();
         if (!ids || typeof ids.imdb_id !== 'string' || !ids.imdb_id) return null;
-        if (!(item.title || item.name)) return null;
+        const type = item.media_type === 'movie' ? 'movie' : 'series';
         return mapSearchResult(type, item, ids.imdb_id);
       } catch (e) {
         return null;
       }
     }))).filter(Boolean);
-    return { metas };
+    const byType = { movie: [], series: [] };
+    const seen = { movie: new Set(), series: new Set() };
+    for (const m of resolved) {
+      if (seen[m.type].has(m.id)) continue;
+      seen[m.type].add(m.id);
+      byType[m.type].push(m);
+    }
+    // Cross-type dedupe: same IMDb id as series + movie (TMDB
+    // duplicate entry, e.g. Fool Night tt43613803) -> series wins,
+    // movie copy dropped so it never shows in both rows.
+    byType.movie = byType.movie.filter((m) => !seen.series.has(m.id));
+    byType.movie = byType.movie.slice(0, SEARCH_CAP);
+    byType.series = byType.series.slice(0, SEARCH_CAP);
+    return byType;
   } catch (e) {
-    console.log(`[binge-addon] search ${type}/${q} failed: ${e.message}`);
-    return { metas: [] };
+    console.log(`[binge-addon] search ${q} failed: ${e.message}`);
+    return empty;
   }
 }
 

@@ -39,7 +39,13 @@ function runWithRequest(req, forcedProfile, fn) {
     ? req.headers['user-agent']
     : '';
   const forced = (typeof forcedProfile === 'string' && forcedProfile) ? forcedProfile : null;
-  return store.run({ userAgent: ua, forcedProfile: forced }, fn);
+  // v1.8.8 prewarm: remember origin so the meta handler can fire a
+  // background self-request to the stream endpoint (same profile
+  // prefix + UA) and warm the edge cache before Play is pressed.
+  const host = (req && req.headers && typeof req.headers.host === 'string') ? req.headers.host : '';
+  const proto = (req && req.headers && typeof req.headers['x-forwarded-proto'] === 'string')
+    ? req.headers['x-forwarded-proto'].split(',')[0].trim() : 'https';
+  return store.run({ userAgent: ua, forcedProfile: forced, host, proto }, fn);
 }
 
 // Effective profile id for the current request: a URL-forced profile
@@ -51,4 +57,8 @@ function getProfile() {
   return detectDevice(ctx && ctx.userAgent);
 }
 
-module.exports = { PROFILE_IDS, detectDevice, runWithRequest, getProfile };
+function getRequestContext() {
+  return store.getStore() || {};
+}
+
+module.exports = { PROFILE_IDS, detectDevice, runWithRequest, getProfile, getRequestContext };

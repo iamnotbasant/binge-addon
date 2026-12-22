@@ -74,7 +74,7 @@ const mkCam = (seeders, sizeGb, tag) => ({
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -122,7 +122,7 @@ console.log('(2) end-to-end merged numbering');
       `row ${i + 1} numbered sequentially with its own source label`);
   });
   // v1.7.0 torrent-first: the torrent row tops the merged list.
-  eq(lastLine(streams[0].description), 'Stream 1 · Torrentio', 'merged #1 is the torrent row, numbered Stream 1');
+  eq(lastLine(streams[0].description), 'Stream 1 · HdHub', 'merged #1 is the torrent row, numbered Stream 1');
 }
 
 // --- (3) CAM pool numbering ---

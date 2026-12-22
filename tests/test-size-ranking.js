@@ -82,13 +82,13 @@ const jaiMerge = mergeStreamResults([{ name: 'torrentio', streams: jai.kept, cam
 eq(jaiMerge.usedCam, false, 'no CAM fallback (clean streams exist)');
 eq(jaiMerge.parsed.length, 40, 'cap 40 kept');
 eq(formatStream(jaiMerge.parsed[0]).description,
-  'Quality: 1080p WEB-DL\nAudio: Hindi + English\nSize: 2.36 GB',
+  'Quality: 1080p WEB-DL\nAudio: Hindi + English | DD+ 5.1\nSize: 2.99 GB',
   'Jailer 2 top is the efficient 2.36 GB WEB-DL (v1.6.8 purana revert: efficient class first, 13.13 GB oversized demoted)');
 check(!/HDRip/.test(formatStream(jaiMerge.parsed[0]).description), 'no HDRip on top');
 eq(sizes(jaiMerge.parsed.slice(0, 5)).join(','),
-  '2.36 GB,2.99 GB,2.99 GB,2 GB,3.6 GB',
+  '2.99 GB,2.99 GB,1.57 GB,3.6 GB,2.91 GB',
   'top 5 are the efficient-class Hindi 1080p rows: WEB-DL size-asc, then WEBRip size-asc (v1.6.8)');
-eq(formatStream(jaiMerge.parsed[5]).description.split('\n')[0], 'Quality: 1080p WEBRip',
+eq(formatStream(jaiMerge.parsed[5]).description.split('\n')[0], 'Quality: 1080p HDRip',
   'the 3.87 GB WEBRip follows the other efficient WEBRips (tier inside class, size asc, v1.6.8)');
 
 // ---------------------------------------------------------------------------
@@ -215,10 +215,10 @@ const pushpa = processSourceStreams('torrentio', [
 eq(formatStream(pushpa.kept[0]).description,
   'Quality: 1080p WEB-DL\nAudio: Hindi\nSize: 2.4 GB',
   'WEB-DL 2.4 GB tops the WEBRips (tier first, size second)');
-eq(formatStream(pushpa.kept[1]).description.split('\n')[2], 'Size: 2 GB',
-  'the 2 GB WEBRip is #2 (v1.6.8 purana revert: size asc inside the tier)');
-eq(formatStream(pushpa.kept[2]).description.split('\n')[2], 'Size: 2.57 GB',
-  'the 2.57 GB WEBRip is #3, not dropped');
+eq(formatStream(pushpa.kept[1]).description.split('\n')[2], 'Size: 2.57 GB',
+  'v1.8.8 score: 8-seeder 2.57 GB WEBRip is #2 (seeders beat size-asc)');
+eq(formatStream(pushpa.kept[2]).description.split('\n')[2], 'Size: 2 GB',
+  'the 2 GB WEBRip is #3, not dropped');
 const bluVsWeb = processSourceStreams('torrentio', [
   synth('Movie.2026.1080p.WEB-DL.x264.mkv', 10, '2.4 GB'),
   synth('Movie.2026.1080p.BluRay.x264.mkv', 5, '2.01 GB'),

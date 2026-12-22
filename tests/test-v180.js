@@ -25,7 +25,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.3', 'manifest version 1.8.3');
+eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 
@@ -43,10 +43,15 @@ eq(earlyReturnReady([...torrentQuota, res('hdhub', Array.from({ length: 4 }, hin
   'only one direct settled (HdHub first, PencariMovie pending) → still wait');
 eq(earlyReturnReady([...torrentQuota,
   res('hdhub', Array.from({ length: 4 }, hindiRow)),
-  res('pencari', Array.from({ length: 4 }, hindiRow))], ALL), true,
-  'two direct settled with rows → early-return');
-eq(earlyReturnReady([...torrentQuota, res('hdhub', []), res('pencari', [])], ALL), true,
-  'two direct settled empty/failed → early-return (dead direct cannot hang list)');
+  res('pencari', Array.from({ length: 4 }, hindiRow))], ALL), false,
+  'v1.8.8: PenguPlay (top direct) still pending → wait for it');
+eq(earlyReturnReady([...torrentQuota,
+  res('hdhub', Array.from({ length: 4 }, hindiRow)),
+  res('pencari', Array.from({ length: 4 }, hindiRow)),
+  res('penguplay', Array.from({ length: 4 }, hindiRow))], ALL), true,
+  'direct sources settled incl. PenguPlay → early-return');
+eq(earlyReturnReady([...torrentQuota, res('hdhub', []), res('pencari', []), res('penguplay', [])], ALL), true,
+  'direct settled empty/failed → early-return (dead direct cannot hang list)');
 eq(earlyReturnReady([...torrentQuota, res('hdhub', [])],
   ['torrentio', 'meteor', 'hdhub']), true,
   'only one direct enabled and it settled → condition waived down to 1');
