@@ -50,8 +50,42 @@ function buildMetaFromTmdb(imdbId, type, d) {
   // plain credits for a series often has no Director/Writer at all
   // (Fool Night live: director null even with created_by handling).
   const aggCrew = ((d.aggregate_credits || {}).crew || []).flatMap((c) =>
-    (c.jobs || []).map((j) => ({ job: j.job, name: c.name })));
+    (c.jobs || []).map((j) => ({ job: j.job, name: c.name, profile_path: c.profile_path })));
   const crew = [...(credits.crew || []), ...aggCrew];
+  // v1.8.9 CAST PHOTOS (basant 22 Dec: Enrichment+Credits ON for a
+  // month, still initials): Nuvio addon protocol
+  // (nuvio.tv/docs/addon-protocol) reads cast/director/writer photos
+  // from meta.app_extras {cast:[{name,character,photo}],
+  // directors:[{name,photo}], writers:[{name,photo}]}. v1.8.8 sent
+  // castMembers (Nuvio internal model) which its addon parser drops.
+  // Photos w185 from TMDB profile_path; photo key omitted when TMDB
+  // has none, never invented.
+  const photo = (p) => (p ? `${TMDB_IMG}/w185${p}` : undefined);
+  const people = (list) => {
+    const seen = new Map();
+    for (const p of list) {
+      if (!p || typeof p.name !== 'string' || !p.name) continue;
+      const prev = seen.get(p.name);
+      if (!prev) seen.set(p.name, { name: p.name, photo: photo(p.profile_path) });
+      else if (!prev.photo && p.profile_path) prev.photo = photo(p.profile_path);
+    }
+    return [...seen.values()].map((p) => (p.photo ? p : { name: p.name }));
+  };
+  const castSrc = (credits.cast || []).length ? credits.cast
+    : ((d.aggregate_credits || {}).cast || []);
+  const appExtras = {
+    cast: castSrc.slice(0, 15).map((c) => ({
+      name: c.name,
+      character: c.character || ((c.roles || [])[0] || {}).character || undefined,
+      ...(c.profile_path ? { photo: photo(c.profile_path) } : {}),
+    })),
+    directors: people([
+      ...crew.filter((c) => c.job === 'Director'),
+      ...(d.created_by || []),
+    ]),
+    writers: people(crew.filter((c) =>
+      ['Writer', 'Screenplay', 'Story', 'Teleplay'].includes(c.job))),
+  };
   const names = (list) => [...new Set(list.filter((n) => typeof n === 'string' && n))];
   const directors = names(crew.filter((c) => c.job === 'Director').map((c) => c.name));
   const creators = names((d.created_by || []).map((c) => c && c.name));
@@ -97,6 +131,7 @@ function buildMetaFromTmdb(imdbId, type, d) {
     })),
     director,
     writer: writerNames.length ? writerNames.join(', ') : undefined,
+    app_extras: appExtras,
   };
   if (typeof d.runtime === 'number' && d.runtime > 0) meta.runtime = `${d.runtime} min`;
   else if (Array.isArray(d.episode_run_time) && d.episode_run_time[0]) meta.runtime = `${d.episode_run_time[0]} min`;

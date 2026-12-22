@@ -33,7 +33,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -142,9 +142,9 @@ console.log('(3) source order inside torrent block');
   // Identical name+res+size+langs rows merge to one copy (best-ranked
   // = torrentio) — so vary sizes to keep all five visible.
   check(merged.parsed.length >= 1, 'merged list non-empty');
-  eq(merged.parsed[0].source, 'penguplay', 'v1.8.8 direct-first: identical-file merge keeps PenguPlay copy on top');
-  check(formatStream(merged.parsed[0], 0).description.includes('Stream 1 · PenguPlay'),
-    'label line PenguPlay');
+  eq(merged.parsed[0].source, 'hdhub', 'v1.9.0: identical-file merge keeps best-score copy on top (no PenguPlay block)');
+  check(formatStream(merged.parsed[0], 0).description.includes('Stream 1 · HdHub'),
+    'label line HdHub');
   const meteorRow = processSourceStreams('meteor', [meteorHindi], opts('desktop')).kept[0];
   check(formatStream(meteorRow, 1).description.includes('Stream 2 · Meteor'),
     'label line Meteor');
@@ -181,8 +181,8 @@ console.log('(3) source order inside torrent block');
     { streams: row('torrentio', '2.00', 'aa00000000000000000000000000000000000000'.slice(0, 40)), cam: [] },
   ], 40, cmps('desktop'));
   eq(merged.parsed.map((p) => p.source).join(','),
-    'penguplay,hdhub,torrentio,meteor,torrentsdb',
-    'same Hindi/1080p/WEB-DL: torrentio > meteor > torrentsdb > hdhub > penguplay');
+    'hdhub,penguplay,torrentio,meteor,torrentsdb',
+    'v1.9.0: direct by score, torrent last');
 }
 
 console.log('(4) early-return conditions');

@@ -19,7 +19,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`);
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
 eq(catalogs().length, 20, '20 catalogs');
 
 console.log('(1) hindiDubTier classification');

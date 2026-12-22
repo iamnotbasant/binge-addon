@@ -174,11 +174,10 @@ function earlyReturnReady(collected, activeNames) {
   const directNeeded = Math.min(2, active.filter((n) => DIRECT_SOURCES.has(n)).length);
   const directSettled = collected.filter((r) => DIRECT_SOURCES.has(r.name)).length;
   if (directSettled < directNeeded) return false;
-  // v1.8.8: PenguPlay is the top direct preference — if enabled,
-  // wait for it to settle (its own 3.5 s timeout bounds the wait),
-  // else HdHub+PencariMovie meet the quota first and PenguPlay
-  // rows never appear (live Dangal: 0 PenguPlay rows).
-  if (active.includes('penguplay') && !collected.some((r) => r.name === 'penguplay')) return false;
+  // v1.9.0: no PenguPlay-specific wait (basant reversal: best
+  // direct stream #1 regardless of source). ≥2 direct settled
+  // above still ensures real competition for #1 without waiting
+  // on the slowest direct source specifically — cuts latency.
   let hindi = 0;
   let hindiDirect = 0;
   for (const r of collected) {

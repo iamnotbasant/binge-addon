@@ -46,7 +46,7 @@ console.log('=== 0. Manifest ===');
 {
   const list = catalogs();
   eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged (no reinstall)');
-  eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+  eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
   eq(list.length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   eq(list[2].id, 'new-releases-movie', 'row 3 = New Releases movie');
   eq(list[3].id, 'new-releases-series', 'row 4 = New Releases series');

@@ -51,7 +51,7 @@ const penguHindi = (size) => ({
 });
 
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -66,8 +66,8 @@ for (const id of ['desktop', 'phone']) {
     40, cmps(id),
   );
   eq(merged.parsed.map((p) => p.source).join(','),
-    'penguplay,hdhub,torrentio',
-    `${id}: same Hindi/1080p/WEB-DL — torrent top, then HdHub, then PenguPlay`);
+    'hdhub,penguplay,torrentio',
+    `${id}: v1.9.0 best direct by score first, torrent last`);
 }
 
 console.log('(2) Hindi still beats source');

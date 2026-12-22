@@ -101,7 +101,7 @@ const DHINDORA_HINDI = {
 
 // --- (0) manifest ---
 console.log('(0) manifest');
-eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
 
@@ -170,8 +170,8 @@ console.log('(2) source rank');
   // v1.7.0: torrents on top everywhere — Torrentio first, then
   // HdHub, then PenguPlay (direct links below torrents).
   eq(merged.parsed.map((p) => p.source).join(','),
-    'penguplay,hdhub,torrentio',
-    'same Hindi/1080p/WEB-DL, sizes ascending 2.00/2.10/2.20: source decides, torrent first (v1.7.0)');
+    'hdhub,penguplay,torrentio',
+    'v1.9.0: best direct by score first (smaller HdHub row), torrent last');
 }
 
 // --- (3) format ---

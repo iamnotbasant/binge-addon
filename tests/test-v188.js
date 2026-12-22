@@ -38,7 +38,7 @@ function stub(url) {
 }
 
 (async () => {
-  eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+  eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
   eq(catalogs().length, 20, '20 catalogs');
   const searchable = catalogs().filter((c) => Array.isArray(c.extra)
     && c.extra.some((e) => e.name === 'search'));

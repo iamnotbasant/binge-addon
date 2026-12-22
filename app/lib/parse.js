@@ -1200,7 +1200,8 @@ function streamScore(p, cfg) {
   // Health-probe latency (set by healthCheckDemote): a direct host
   // answering in 100 ms starts faster than one answering in 800 ms.
   if (typeof p.healthMs === 'number') s -= Math.min(10, p.healthMs / 100);
-  s -= sourceRank(p.source) * 0.5;
+  // v1.9.0: no source-rank penalty — pure score across direct
+  // sources, best stream #1 regardless of source name.
   return Math.round(s * 10) / 10;
 }
 
@@ -1215,9 +1216,11 @@ function compareWithProfile(a, b, cfg) {
       const hb = hostRank(b);
       if (ha !== hb) return ha - hb;
     } else if (key === 'transport') {
-      // Direct-first (basant 22 Dec 2026): PenguPlay > HdHub >
-      // PencariMovie, torrent sources last overall.
-      const rank = (s) => (s === 'penguplay' ? 0 : s === 'hdhub' ? 1 : s === 'pencari' ? 2 : 3);
+      // Direct class first, torrent last (basant 22 Dec 2026).
+      // v1.9.0 reversal: NO source blocks within direct — PenguPlay
+      // is not always top; HdHub/PenguPlay/PencariMovie compete on
+      // pure score (next key), best direct stream is #1.
+      const rank = (s) => (DIRECT_SCORE_SOURCES.has(s) ? 0 : 1);
       const ta = rank(a.source);
       const tb = rank(b.source);
       if (ta !== tb) return ta - tb;

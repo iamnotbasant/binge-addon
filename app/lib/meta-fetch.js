@@ -276,6 +276,35 @@ async function fetchMetaFromCinemeta(imdbId, type, fetchFn) {
     ],
     director,
     writer,
+    // v1.8.9: app_extras from Cinemeta credits too (same Nuvio
+    // protocol field as TMDB path) so fallback titles get photos.
+    app_extras: {
+      cast: (Array.isArray(c.credits_cast) ? c.credits_cast : []).slice(0, 15)
+        .filter((p) => p && typeof p.name === 'string' && p.name)
+        .map((p) => ({
+          name: p.name,
+          character: typeof p.character === 'string' ? p.character : undefined,
+          ...(typeof p.profile_path === 'string' && p.profile_path
+            ? { photo: p.profile_path.startsWith('http') ? p.profile_path : `https://image.tmdb.org/t/p/w185${p.profile_path}` }
+            : {}),
+        })),
+      directors: (Array.isArray(c.credits_crew) ? c.credits_crew : [])
+        .filter((p) => p && p.job === 'Director' && typeof p.name === 'string')
+        .map((p) => ({
+          name: p.name,
+          ...(typeof p.profile_path === 'string' && p.profile_path
+            ? { photo: p.profile_path.startsWith('http') ? p.profile_path : `https://image.tmdb.org/t/p/w185${p.profile_path}` }
+            : {}),
+        })),
+      writers: (Array.isArray(c.credits_crew) ? c.credits_crew : [])
+        .filter((p) => p && ['Writer', 'Screenplay', 'Story', 'Teleplay'].includes(p.job) && typeof p.name === 'string')
+        .map((p) => ({
+          name: p.name,
+          ...(typeof p.profile_path === 'string' && p.profile_path
+            ? { photo: p.profile_path.startsWith('http') ? p.profile_path : `https://image.tmdb.org/t/p/w185${p.profile_path}` }
+            : {}),
+        })),
+    },
   };
   if (typeof c.runtime === 'string' && c.runtime) meta.runtime = c.runtime;
   else if (typeof c.runtime === 'number' && c.runtime > 0) meta.runtime = `${c.runtime} min`;

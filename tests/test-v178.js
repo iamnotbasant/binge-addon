@@ -39,7 +39,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '1.8.8', 'manifest version 1.8.8');
+eq(MANIFEST.version, '1.9.0', 'manifest version 1.9.0');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -133,8 +133,8 @@ console.log('(2) source order with torz at #2');
     { streams: row('torrentio', '2.00', 'aa00000000000000000000000000000000000000'.slice(0, 40)), cam: [] },
   ], 40, cmps('desktop'));
   eq(merged.parsed.map((p) => p.source).join(','),
-    'penguplay,hdhub,torrentio,torz,meteor,torrentsdb',
-    'same Hindi/1080p/WEB-DL: torrentio > torz > meteor > torrentsdb > hdhub > penguplay');
+    'hdhub,penguplay,torrentio,torz,meteor,torrentsdb',
+    'v1.9.0: direct by score, torrent last');
 }
 
 console.log('(3) health-check demote + fail-open (mocked fetch)');
