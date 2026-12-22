@@ -44,7 +44,7 @@ const entry = (tmdbId, imdbId, title, lastBuzz, rank) => ({
   // ---------------------------------------------------------------------------
   console.log('=== 0. Manifest ===');
   {
-    eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
+    eq(MANIFEST.version, '2.0.3', 'manifest version 1.9.9');
     eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
   }
 

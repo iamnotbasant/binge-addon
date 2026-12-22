@@ -1476,7 +1476,9 @@ function formatStream(p, index) {
     if (s.fileIdx !== undefined && s.fileIdx !== null) out.fileIdx = s.fileIdx;
   }
   if (s.url) out.url = s.url;
-  if (s.sources) out.sources = s.sources;
+  // v2.0.2 (agy): cap tracker list (was verbatim, repeated per row)
+  if (Array.isArray(s.sources)) out.sources = [...new Set(s.sources)].slice(0, 10);
+  else if (s.sources) out.sources = s.sources;
   return out;
 }
 

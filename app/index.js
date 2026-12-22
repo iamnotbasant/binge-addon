@@ -28,10 +28,11 @@ const { runWithRequest, getProfile, getRequestContext } = require('./lib/device'
 const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = require('./lib/profiles');
 const { cacheHeadersMiddleware } = require('./lib/http-cache');
 const { createStreamCache } = require('./lib/stream-cache');
+const { fetchSubtitles } = require('./lib/subtitles');
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '1.9.9';
+const VERSION = '2.0.3';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -226,6 +227,9 @@ function prewarmStreams(type, id) {
     let prefix = '';
     if (profileId === 'phone' || profileId === 'tv') prefix = `/${profileId}`;
     else if (typeof profileId === 'string' && profileId.startsWith('custom:')) prefix = `/p/${profileId.slice(7)}`;
+    // v2.0.2 (agy): also warm in-process memory cache — self-request
+    // alone can be frozen after res.end / land on another instance.
+    getStreamsCached(type, id, profileId).catch(() => {});
     const url = `${ctx.proto || 'https'}://${ctx.host}${prefix}/stream/${type}/${id}.json`;
     fetch(url, { headers: { 'User-Agent': ctx.userAgent || 'BingeAddon-Prewarm' } })
       .then((r) => { if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); })
@@ -263,6 +267,14 @@ builder.defineMetaHandler(async ({ type, id }) => {
     console.log(`[binge-addon] meta ${type}/${id}: resolved via Cinemeta fallback`);
   }
   return { meta, cacheMaxAge: 86400, staleRevalidate: 86400, staleError: 86400 };
+});
+
+// v2.0.0 subtitles: Hindi + English via OpenSubtitles v3 public
+// endpoint (free, no key), Hindi first — see lib/subtitles.js.
+builder.defineSubtitlesHandler(async ({ type, id }) => {
+  if (!/^tt\d+(:\d+:\d+)?$/.test(id)) return { subtitles: [] };
+  const subtitles = await fetchSubtitles(type, id);
+  return { subtitles, cacheMaxAge: 21600, staleRevalidate: 21600, staleError: 21600 };
 });
 
 const app = express();

@@ -56,7 +56,7 @@ function withTimeout(ms) {
 // (public repo). Returns the parsed JSON, or null on any failure.
 async function readGitHubJson(path, fetchImpl) {
   const f = fetchImpl || global.fetch;
-  const { signal, done } = withTimeout(6000);
+  const { signal, done } = withTimeout(1500) // v2.0.2 agy: was 6000, worst-case cold meta/search stall;
   try {
     const res = await f(rawUrl(path), { signal });
     if (!res.ok) return null;

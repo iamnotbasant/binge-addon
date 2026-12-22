@@ -74,7 +74,7 @@ function buildMetaFromTmdb(imdbId, type, d) {
   const castSrc = (credits.cast || []).length ? credits.cast
     : ((d.aggregate_credits || {}).cast || []);
   const appExtras = {
-    cast: castSrc.slice(0, 15).map((c) => ({
+    cast: castSrc.slice(0, 12).map((c) => ({
       name: c.name,
       character: c.character || ((c.roles || [])[0] || {}).character || undefined,
       ...(c.profile_path ? { photo: photo(c.profile_path) } : {}),
@@ -82,9 +82,9 @@ function buildMetaFromTmdb(imdbId, type, d) {
     directors: people([
       ...crew.filter((c) => c.job === 'Director'),
       ...(d.created_by || []),
-    ]),
+    ]).slice(0, 5), // v2.0.2 cap (was uncapped)
     writers: people(crew.filter((c) =>
-      ['Writer', 'Screenplay', 'Story', 'Teleplay'].includes(c.job))),
+      ['Writer', 'Screenplay', 'Story', 'Teleplay'].includes(c.job))).slice(0, 5),
   };
   const names = (list) => [...new Set(list.filter((n) => typeof n === 'string' && n))];
   const directors = names(crew.filter((c) => c.job === 'Director').map((c) => c.name));

@@ -27,10 +27,11 @@
 const CC = {
   stream: 'public, max-age=240, s-maxage=300, stale-while-revalidate=600, stale-if-error=600',
   streamEmpty: 'public, max-age=60, s-maxage=60, stale-while-revalidate=120, stale-if-error=120',
-  meta: 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400',
+  meta: 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400', // v2.0.2 client revalidates so prewarm fires on repeat opens; edge still 1d
   metaNull: 'public, max-age=60, s-maxage=60, stale-while-revalidate=120, stale-if-error=120',
   catalog: 'public, max-age=300, s-maxage=300, stale-while-revalidate=900, stale-if-error=900',
   manifest: 'public, max-age=0, s-maxage=300, stale-while-revalidate=600, stale-if-error=600',
+  subtitles: 'public, max-age=21600, s-maxage=21600, stale-while-revalidate=21600, stale-if-error=21600',
 };
 
 // urlPath: pathname only (no query). body: parsed JSON object or null.
@@ -45,6 +46,7 @@ function cacheControlFor(urlPath, body) {
   if (/^\/meta\/[^/]+\/[^/]+\.json$/.test(urlPath)) {
     return body && body.meta ? CC.meta : CC.metaNull;
   }
+  if (/^\/subtitles\/[^/]+\/[^/]+\.json$/.test(urlPath)) return CC.subtitles;
   if (/^\/catalog\/[^/]+\/.+\.json$/.test(urlPath)) return CC.catalog;
   return null;
 }

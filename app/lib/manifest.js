@@ -88,7 +88,7 @@ function catalogs() {
 
 const MANIFEST = {
   id: 'com.bharatstreams',
-  version: '1.9.9',
+  version: '2.0.3',
   name: 'Binge Addon',
   description:
     'Free Hindi-first Indian catalogs and streams. Trending India + Worldwide, New Releases — India + Worldwide, India Buzzing Now, Fresh Digital Drops, Latest Indian Movies & Web Series, Hindi Dubbed Movies & Series, Indian TV & Reality Shows, Releasing Next 30 Days, Big Announcements, Returning Soon and Now in Theatres, with Hindi 1080p streams first. This product uses the TMDB API but is not endorsed or certified by TMDB.',
@@ -96,6 +96,7 @@ const MANIFEST = {
     'catalog',
     { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tt'] },
     { name: 'stream', types: ['movie', 'series'], idPrefixes: ['tt'] },
+    { name: 'subtitles', types: ['movie', 'series'], idPrefixes: ['tt'] },
   ],
   types: ['movie', 'series'],
   catalogs: catalogs(),

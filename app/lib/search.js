@@ -91,10 +91,11 @@ function mapSearchResult(type, item, imdbId) {
     type,
     name: item.title || item.name,
     poster: item.poster_path ? `${TMDB_IMG}/w342${item.poster_path}` : undefined,
-    background: item.backdrop_path ? `${TMDB_IMG}/w780${item.backdrop_path}` : undefined,
+    // v2.0.2 (agy): no w780 background / full overview in search
+    // previews — up to 40 backdrop downloads per search on Jio.
     releaseInfo: year || undefined,
     year: year || undefined,
-    description: item.overview || undefined,
+    description: item.overview ? item.overview.slice(0, 200) : undefined,
   };
 }
 
@@ -161,7 +162,10 @@ async function searchMultiLive(q, fetchFn = fetch, opts = {}) {
       items = items.concat(filterItems(await fetchPage(2)));
     }
     items = items.slice(0, EXTERNAL_IDS_CAP);
-    const lookup = await lookupP;
+    // v2.0.2 (agy diagnosis): never let bundle idmap gate search —
+    // race it 500ms, external_ids fallback covers misses.
+    const lookup = await Promise.race([lookupP,
+      new Promise((r) => setTimeout(() => r(null), 500))]);
     // Resolve each TMDB id to its IMDb id: bundle idmap first
     // (type-verified, see idmapHit), external_ids (2 s) otherwise.
     // One failure skips that item only — the rest still return.

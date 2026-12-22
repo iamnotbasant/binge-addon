@@ -44,7 +44,7 @@ console.log('=== 1. mapSearchResult ===');
   eq(m.type, 'series', 'type passes through');
   eq(m.name, 'Reacher', 'name from TMDB name (tv)');
   eq(m.poster, 'https://image.tmdb.org/t/p/w342/reacher.jpg', 'poster w342');
-  eq(m.background, 'https://image.tmdb.org/t/p/w780/reacher-bg.jpg', 'background w780');
+  eq(m.background, undefined, 'no background in search preview (v2.0.3 payload trim)');
   eq(m.year, '2022', 'year from first_air_date');
   eq(m.releaseInfo, '2022', 'releaseInfo = year');
   eq(m.description, 'A drifter with a past.', 'description from overview');
@@ -170,7 +170,7 @@ function stubFetchFactory(searchResults, imdbMap, failIds = []) {
   // ---------------------------------------------------------------------------
   console.log('=== 3. Manifest (search extra) ===');
   {
-    eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
+    eq(MANIFEST.version, '2.0.3', 'manifest version 1.9.9');
     eq(catalogs().length, 20, '20 catalogs (v1.7.8 Hindi Dubbed rows)');
     // v1.8.3: search declared on ONE movie + ONE series catalog only
     // (was all 20 — Nuvio fired 20 identical live searches, ~18 s

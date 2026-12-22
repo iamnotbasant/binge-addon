@@ -20,7 +20,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg} (got ${JSON.stringify(got)}, want ${JSON.stringify(want)})`);
 
-eq(MANIFEST.version, '1.9.9', 'manifest version 1.9.9');
+eq(MANIFEST.version, '2.0.3', 'manifest version 1.9.9');
 eq(MANIFEST.catalogs.length, 20, '20 catalogs');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(HDHUB_WAIT_MS, 2200, 'HDHUB_WAIT stays 2200 (locked)');
@@ -33,7 +33,7 @@ eq(cacheControlFor('/stream/movie/tt1.json', { streams: [] }),
   'public, max-age=60, s-maxage=60, stale-while-revalidate=120, stale-if-error=120',
   'stream empty header');
 eq(cacheControlFor('/meta/movie/tt1.json', { meta: { id: 'tt1' } }), CC.meta, 'meta header 86400');
-check(CC.meta.includes('max-age=86400') && CC.meta.includes('stale-while-revalidate=86400'),
+check(CC.meta.includes('max-age=300') && CC.meta.includes('s-maxage=86400') && CC.meta.includes('stale-while-revalidate=86400'),
   'meta max-age + SWR 86400');
 eq(cacheControlFor('/catalog/movie/trending-indian-movie.json', { metas: [] }),
   'public, max-age=300, s-maxage=300, stale-while-revalidate=900, stale-if-error=900',
