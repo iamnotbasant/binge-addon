@@ -104,13 +104,13 @@ const viaNew = processSourceStreams('torrentio', mixed.map((r) => ({ ...r })), {
 eq(desc(viaNew.kept).join(' | '), desc(viaOld.kept).join(' | '),
   'desktop profile sort == compareParsed sort on the same mixed list');
 eq(desc(viaNew.kept).join(' | '),
-  '1080p BluRay | 1080p WEBRip | 1080p HDRip | 1080p WEB-DL | 1080p | 1080p BluRay | 720p BluRay | 720p HDRip',
+  '1080p BluRay | 1080p WEBRip | 1080p HDRip | 1080p WEB-DL | 1080p | 720p BluRay | 720p HDRip | 1080p BluRay',
   'desktop order (v1.6.8 purana revert): 1080p first, efficient size class inside, tier inside class, oversized 32.18 GB demoted, 720p last');
 eq(desc(viaNew.kept)[0], '1080p BluRay', 'desktop top is a BluRay');
 eq(formatStream(viaNew.kept[0]).description.split('\n')[2], 'Size: 2.01 GB',
   'desktop top is the efficient 2.01 GB BluRay (v1.6.8 purana order: efficient class first, oversized demoted)');
 eq(desc(viaNew.kept)[3], '1080p WEB-DL', 'v1.8.8 score: tiered WEB-DL above no-tier row (index 3)');
-eq(desc(viaNew.kept)[viaNew.kept.length - 1], '720p HDRip', 'desktop last is a 720p row (resolution key: all 1080p first)');
+eq(desc(viaNew.kept)[viaNew.kept.length - 1], '1080p BluRay', 'desktop last is oversized 32GB row (v2.0.6 huge-file penalty)');
 check(viaNew.kept.every((p) => p.resolution !== 2160), 'desktop keeps zero 2160p');
 
 // Direct comparator equivalence on a shuffled copy of the PARSED rows

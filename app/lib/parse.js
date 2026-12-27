@@ -1216,6 +1216,9 @@ function streamScore(p, cfg) {
     const durS = durationSeconds(p.duration) || FEATURE_MINUTES * 60;
     const mbps = (gbFit * 8000) / durS;
     if (mbps > 25) s -= Math.min(15, (mbps - 25) * 0.5);
+    // v2.0.6: huge files must not top the list (Creator audit:
+    // 35 GB Remux was #2 on desktop, 16 GB #3) — buffering/data.
+    if (gbFit > 8) s -= Math.min(60, (gbFit - 8) * 3);
   }
   // Health-probe latency (set by healthCheckDemote): a direct host
   // answering in 100 ms starts faster than one answering in 800 ms.
@@ -1248,6 +1251,15 @@ function compareWithProfile(a, b, cfg) {
   const slowA = a.slowStart ? 1 : 0;
   const slowB = b.slowStart ? 1 : 0;
   if (slowA !== slowB) return slowA - slowB;
+  const hostA = hostRank(a);
+  const hostB = hostRank(b);
+  if (hostA !== hostB) return hostA - hostB;
+  // v2.0.6: torrent LAST absolute (basant: "sab mai torrent last")
+  // — direct CAM/HDTC beats clean torrent (Doomsday audit: torrent
+  // unknown-quality was #1 above HdHub HDTC V4).
+  const trA = DIRECT_SCORE_SOURCES.has(a.source) ? 0 : 1;
+  const trB = DIRECT_SCORE_SOURCES.has(b.source) ? 0 : 1;
+  if (trA !== trB) return trA - trB;
   const camA = a.isCam ? 1 : 0;
   const camB = b.isCam ? 1 : 0;
   if (camA !== camB) return camA - camB;

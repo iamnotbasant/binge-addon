@@ -32,7 +32,7 @@ const { fetchSubtitles } = require('./lib/subtitles');
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '2.0.3';
+const VERSION = '2.0.6';
 
 const builder = new addonBuilder(MANIFEST);
 

@@ -15,7 +15,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg}\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`);
 
-eq(MANIFEST.version, '2.0.3', 'manifest version 1.9.9');
+eq(MANIFEST.version, '2.0.6', 'manifest version 1.9.9');
 eq(MANIFEST.catalogs.length, 20, '20 catalogs');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 
@@ -79,7 +79,7 @@ const hindiCam = mk({ isCam: true, camKind: 'HDTC', camRank: 1, printVersion: 3 
 const engClean = mk({ langs: new Set(['english']) });
 check(compareWithProfile(hindiCam, engClean, desk) < 0, 'Hindi CAM above English clean (language absolute)');
 const hindiCleanTorrent = mk({ source: 'torrentio', seeders: 50, raw: { infoHash: 'a' } });
-check(compareWithProfile(hindiCleanTorrent, hindiCam, desk) < 0, 'Hindi clean torrent above Hindi CAM direct (clean > CAM)');
+check(compareWithProfile(hindiCam, hindiCleanTorrent, desk) < 0, 'Hindi CAM direct above Hindi clean torrent (v2.0.6 torrent last)');
 
 // Same CAM print on PencariMovie + HdHub collapses to HdHub copy
 const dupBase = { isCam: true, camKind: 'HDTC', printVersion: 3, resolution: 1080,

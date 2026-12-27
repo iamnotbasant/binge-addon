@@ -20,7 +20,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? '✓' : '✗ FAIL'} ${msg}`); if (!ok) fail++; };
 const eq = (got, want, msg) => check(got === want, `${msg} (got ${JSON.stringify(got)}, want ${JSON.stringify(want)})`);
 
-eq(MANIFEST.version, '2.0.3', 'manifest version 1.9.9');
+eq(MANIFEST.version, '2.0.6', 'manifest version 1.9.9');
 eq(MANIFEST.catalogs.length, 20, '20 catalogs');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(HDHUB_WAIT_MS, 2200, 'HDHUB_WAIT stays 2200 (locked)');
@@ -181,7 +181,7 @@ check(!earlyReturnReady([
   }
 
   // --- B2: meta aggregate_credits series-only + timeout + castMembers gone ---
-  eq(META_TIMEOUT_MS, 2500, 'META_TIMEOUT 2500');
+  eq(META_TIMEOUT_MS, 1800, 'META_TIMEOUT 1800');
   {
     const urls = [];
     const stub = async (url) => {

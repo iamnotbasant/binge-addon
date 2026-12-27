@@ -2015,3 +2015,8 @@ Date: 18 Nov 2026. Built by Muse subagents on this VM (no external person/compan
 - Implemented (3 grouped + subtitles folded from concurrent v2.0.0 work = 1.9.9+4=2.0.3): GitHub timeout 6000→1500ms, search idmap race 500ms; payload trim (cast 15→12, directors/writers cap 5, search no w780 background + description 200 chars, tracker sources cap 10); prewarm in-process + meta client max-age 300 (edge s-maxage 86400). Subtitles resource Hindi-first (OpenSubtitles v3).
 - Tests: suite pass except test-blob-direct (environmental), repro-format + verify-live-104 pre-existing. Deploy dpl_9GbGozqstvUY8Wvh6fy1kfUQLQE7 READY. Live: manifest 2.0.3/20/com.bharatstreams; Creator search 1.75s/4.1KB, meta 1.54s/3.1KB, streams 3.65s/32KB (was 44KB), subtitles 2.09s.
 - User checks (agy order): Enrichment OFF test; blank personal key; modules incremental; DNS 1.1.1.1 / non-Jio test; addon order + version 2.0.3 refresh; packet-loss test.
+
+## v2.0.6 (27 Dec 2026) — page-load + best-stream audit fix
+- Audit: meta cold 1.0–1.8s warm 0.8–1.35s; Doomsday #1 was clean torrent above HdHub HDTC V4; Creator 35GB Remux #2.
+- Fixes: in-memory meta cache 6h, meta timeout 2500→1800ms, season enrichment 900ms budget; torrent-last absolute (direct CAM > clean torrent, host demotion kept above transport); huge-file score penalty >8GB.
+- Live: manifest 2.0.6/20; meta warm 0.57–0.97s; Doomsday #1 HdHub 1080p CAM HDTC Version 4; Dangal #1 direct Hindi BluRay; suite pass except test-blob-direct.js. Deploy dpl_6shEyJyjDU6NEYaGdS5PGNSmfqcC.

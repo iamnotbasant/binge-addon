@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const { MANIFEST } = require('../app/lib/manifest');
 const { CC } = require('../app/lib/http-cache');
-assert.strictEqual(MANIFEST.version, '2.0.3');
+assert.strictEqual(MANIFEST.version, '2.0.6');
 assert.strictEqual(MANIFEST.catalogs.length, 20);
 assert.ok(CC.meta.includes('max-age=300') && CC.meta.includes('s-maxage=86400'));
 const gh = fs.readFileSync(__dirname + '/../app/lib/github-store.js', 'utf8');

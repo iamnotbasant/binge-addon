@@ -32,7 +32,7 @@ const { buildMetaFromTmdb } = require('./meta');
 // v1.9.9: 4000 -> 2500 ms per hop (Antigravity speed review); a
 // TMDB hop that has not answered in 2.5 s falls through to the
 // next candidate / Cinemeta instead of holding the detail page.
-const META_TIMEOUT_MS = 2500;
+const META_TIMEOUT_MS = 1800;
 function timedFetch(fetchFn, url) {
   const opts = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
     ? { signal: AbortSignal.timeout(META_TIMEOUT_MS) }
@@ -106,9 +106,12 @@ async function fetchMetaForTmdbId(imdbId, type, tmdbId, key, fetchFn) {
       }
     }
     if (videos.length) {
-      // v1.2.2: enrich in parallel; any season that fails keeps its
-      // generic videos (enrichSeriesVideos never throws).
-      await enrichSeriesVideos(videos, tmdbId, key, fetchFn);
+      // v2.0.6: season enrichment budget 900ms — episode names
+      // must never hold the detail page (generic titles stand).
+      await Promise.race([
+        enrichSeriesVideos(videos, tmdbId, key, fetchFn),
+        new Promise((r) => setTimeout(r, 900)),
+      ]);
       meta.videos = videos;
     }
   }
@@ -186,7 +189,23 @@ async function enrichSeriesVideos(videos, tmdbId, key, fetchFn) {
 // 'cinemeta' | null (null = unresolved). Never throws: any failure
 // resolves to { meta: null, ... } so the handler can answer
 // {meta: null} and Nuvio falls back to another meta addon.
-async function resolveMeta(imdbId, type, { key, fetchFn, tmdbIdForImdb }) {
+// v2.0.6: in-memory meta cache (6h) — repeat page opens on a warm
+// instance skip TMDB entirely; edge cache already covers cross-PoP.
+const metaCacheByFetch = new WeakMap();
+async function resolveMeta(imdbId, type, opts) {
+  let metaCache = metaCacheByFetch.get(opts.fetchFn);
+  if (!metaCache) { metaCache = new Map(); metaCacheByFetch.set(opts.fetchFn, metaCache); }
+  const ck = `${type}:${imdbId}`;
+  const hit = metaCache.get(ck);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.value;
+  const value = await resolveMetaUncached(imdbId, type, opts);
+  if (value && value.meta) {
+    if (metaCache.size > 300) metaCache.clear();
+    metaCache.set(ck, { at: Date.now(), value });
+  }
+  return value;
+}
+async function resolveMetaUncached(imdbId, type, { key, fetchFn, tmdbIdForImdb }) {
   try {
     // Candidate TMDB ids in order: (1) id-map fast path, (2) /find.
     // v1.8.3: a candidate whose detail fails the IMDb-id verification
