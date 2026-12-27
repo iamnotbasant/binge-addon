@@ -238,10 +238,10 @@ const cometOut = comet.kept.map(formatStream);
 const bySize = (s) => cometOut.find((o) => o.description.includes(`Size: ${s}`));
 eq(bySize('8.5 GB').name, 'Reacher S04E02', 'Comet Preacher row: name is title + SxxExx, no year (none in the title)');
 eq(bySize('8.5 GB').description,
-  'Quality: 1080p BluRay\nAudio: English | DTS-HD MA 5.1\nSize: 8.5 GB\nStream 2 · Comet',
-  'Comet Preacher row: exact reverted output + v1.6.6 Stream line (.map index; Remux/AVC/duration/Ready/group/debrid all out of display; v1.6.8 purana order: duration-normalised oversized class sits below the efficient plain row)');
+  'Quality: 1080p BluRay\nAudio: English | DTS-HD MA 5.1\nSize: 8.5 GB\nStream 3 · Comet',
+  'Comet Preacher row: exact reverted output + v1.6.6 Stream line (.map index; Remux/AVC/duration/Ready/group/debrid all out of display; v1.6.8 purana order: v2.0.9 episode bitrate: 8.5GB/41m heavy row below 4.01GB row)');
 eq(bySize('4.01 GB').description,
-  'Quality: 1080p WEB-DL\nAudio: English | DD+ 5.1\nSize: 4.01 GB\nStream 3 · Comet',
+  'Quality: 1080p WEB-DL\nAudio: English | DD+ 5.1\nSize: 4.01 GB\nStream 2 · Comet',
   'Comet FRQC row: exact reverted output + v1.6.6 Stream line (H.264 -> x264 parse kept, not shown; v1.6.8: oversized class, WEB-DL below BluRay within class)');
 eq(bySize('2.2 GB').description,
   'Quality: 1080p WEB-DL\nAudio: English | AAC\nSize: 2.2 GB\nStream 1 · Comet',

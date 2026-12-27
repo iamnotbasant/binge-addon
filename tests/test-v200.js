@@ -5,7 +5,7 @@ const assert = require('assert');
 const { shapeSubtitles } = require('../app/lib/subtitles');
 const { MANIFEST } = require('../app/lib/manifest');
 
-assert.strictEqual(MANIFEST.version, '2.0.6');
+assert.strictEqual(MANIFEST.version, '2.0.9');
 assert.ok(MANIFEST.resources.some((r) => r && r.name === 'subtitles'), 'subtitles resource');
 assert.strictEqual(MANIFEST.catalogs.length, 20);
 assert.strictEqual(MANIFEST.id, 'com.bharatstreams');

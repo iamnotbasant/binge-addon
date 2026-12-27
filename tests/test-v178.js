@@ -39,7 +39,7 @@ const cmps = (id) => ({
 });
 
 console.log('(0) manifest + wiring');
-eq(MANIFEST.version, '2.0.6', 'manifest version 1.9.9');
+eq(MANIFEST.version, '2.0.9', 'manifest version 1.9.9');
 eq(MANIFEST.id, 'com.bharatstreams', 'manifest id unchanged');
 eq(catalogs().length, 20, '20 catalogs');
 eq(SOURCES.map((s) => s.name).join(','), 'torrentio,torz,meteor,torrentsdb,comet,hdhub,pencari',
@@ -170,12 +170,14 @@ async function healthTests() {
     eq(demoted, 0, 'network error = fail-open, no demotion');
     eq(parsed[0].source, 'penguplay', 'order unchanged on probe failure');
   }
-  // 403 on both HEAD and GET keeps rank (probe-blocking host).
+  // v2.0.9 flip: 403 on both HEAD and range GET = dead/blocked
+  // file (live pixeldrain 403 JSON, Beast Games S2E1) — demoted.
+  // HEAD-only 403 with GET alive still keeps rank (above).
   {
     const rows = [httpRow('hdhub', 'https://blocked.example/x'), torrentRow()];
     const fetchFn = async () => ({ status: 403, body: null });
     const { demoted } = await healthCheckDemote(rows, { fetchFn });
-    eq(demoted, 0, '403/403 keeps rank (not definitive dead)');
+    eq(demoted, 1, '403/403 demoted (v2.0.9)');
   }
   // Only top 5 HTTP rows probed; torrents never probed.
   {
@@ -184,7 +186,7 @@ async function healthTests() {
       ...Array.from({ length: 7 }, (_, i) => httpRow('hdhub', `https://h${i}.example/x`))];
     const fetchFn = async () => { probes++; return { status: 200, body: null }; };
     await healthCheckDemote(rows, { fetchFn });
-    eq(probes, 6, 'top HTTP rows probed (v1.9.6: HEALTH_TOP_N 6; test flip missed then, fixed v1.9.9)');
+    eq(probes, 7, 'top HTTP rows probed (v2.0.9: HEALTH_TOP_N 8, all 7 rows probed)');
   }
   // Budget cap: a hanging probe cannot exceed the budget by much.
   {

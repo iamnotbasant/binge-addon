@@ -122,7 +122,7 @@ const AUDIO_TAGS = ['Atmos', 'TrueHD', 'DTS-HD MA', 'DTS', 'DD+', 'DD', 'AAC', '
 // case-insensitive substring test for it, and "BDRemux" (no word boundary
 // before "Remux") must still match — "remux" only ever means a remux.
 const VISUAL_TAGS = ['HDR10+', 'HDR10', 'Dolby Vision', 'DV', 'HDR', 'BluRay', 'WEB-DL', 'WEBRip', 'HDRip', 'HDTV', 'Remux', 'BDRip'];
-const ENCODE_TAGS = ['HEVC', 'x265', 'h265', 'AVC', 'x264', 'h264', '10bit'];
+const ENCODE_TAGS = ['HEVC', 'x265', 'h265', 'AVC', 'x264', 'h264', '10bit', 'AV1'];
 
 function findTags(text, tags) {
   const found = [];
@@ -186,6 +186,7 @@ const TAG_RE = {
   h264: /(?<![A-Za-z])h[.\- ]?264(?![A-Za-z])/i,
   h265: /(?<![A-Za-z])h[.\- ]?265(?![A-Za-z])/i,
   '10bit': /(?<![A-Za-z])10-?bit(?![A-Za-z])/i,
+  AV1: /(?<![A-Za-z])av1(?![A-Za-z])/i,
   HDRip: /(?<![A-Za-z])hdrip(?![A-Za-z])/i,
   HDTV: /(?<![A-Za-z])hdtv(?![A-Za-z])/i,
   BDRip: /(?<![A-Za-z])bdrip(?![A-Za-z])/i,
@@ -892,12 +893,16 @@ function languageVerdict(langs) {
 function languageRank(langs) {
   if (langs.has('hindi')) return 0;
   // v1.9.2: bare "Multi"/"Dual" with no real language named ranks
-  // with Hindi — HdHub Indian prints label the file just "Multi"
+  // near Hindi — HdHub Indian prints label the file just "Multi"
   // (Doomsday V3-HDTC Multi CLEAN) while the same files list
   // Hindi+English elsewhere; rank 3 buried them below the cap.
-  // A dual/multi naming real drop-languages keeps rank 3 below.
+  // v2.0.9 (Beast Games S3E4, 27 Dec 2026): rank 0.5, NOT 0 —
+  // "Multi DDP2.0" clean WEB-DL rows (no Hindi named, display
+  // showed only "DD+ 2.0") sat ABOVE the explicit Hindi+English
+  // 1.18 GB row that actually played, violating Hindi-absolute.
+  // Explicit Hindi always wins; bare Multi still beats English.
   const real = [...langs].filter((l) => !['dual', 'multi', 'original'].includes(l));
-  if ((langs.has('dual') || langs.has('multi')) && real.length === 0) return 0;
+  if ((langs.has('dual') || langs.has('multi')) && real.length === 0) return 0.5;
   if (langs.has('english') && ![...langs].some((l) => DROP_LANGS.has(l))) return 1;
   if (langs.has('english')) return 1; // English present in a mix
   if (langs.has('original') && ![...langs].some((l) => DROP_LANGS.has(l))) return 2;
@@ -1010,6 +1015,7 @@ function processSourceStreams(sourceName, rawStreams, opts = {}) {
     if (s.url && isExpiredSignedUrl(s.url, opts.nowMs)) { dropped.expired++; continue; }
     const p = parse(s);
     p.source = sourceName;
+    p.isSeries = opts.type === 'series'; // v2.0.9 episode size/bitrate
     p.raw = s;
     p.printVersion = parsePrintVersion(p.rawText);
     const resForCap = p.resolution === 1080.1 ? 1080 : p.resolution;
@@ -1102,12 +1108,20 @@ const FEATURE_MINUTES = 150; // runtime normalisation baseline
 // normalised to a 150-minute feature first, so a 45-min episode at
 // 600 MB is efficient, not tiny. Without a duration the absolute size
 // is used.
+const EPISODE_MINUTES = 45; // v2.0.9: assumed episode runtime
 function sizeClass(p) {
   const bytes = sizeBytes(p.size);
   if (!p.size || bytes <= 0) return 1;
   let gb = bytes / 1e9;
   const dur = durationSeconds(p.duration);
   if (dur && dur > 0) gb = (gb * FEATURE_MINUTES * 60) / dur;
+  // v2.0.9 (Beast Games S3E4): series episodes were judged as
+  // 150-min features — a healthy 549 MB episode scored "tiny"
+  // (class 3, +2) and a 3.83 GB episode "efficient" (+20), so
+  // the unplayable heavy row outscored the playable Hindi row.
+  // Normalise episodes at 45 min: 549 MB -> 1.83 GB-equivalent
+  // (efficient), 3.83 GB -> 12.8 (oversized).
+  else if (p.isSeries) gb = (gb * FEATURE_MINUTES) / EPISODE_MINUTES;
   if (gb < TINY_MIN_GB) return 3;
   if (gb <= EFFICIENT_MAX_GB) return 0;
   if (gb <= LARGE_MAX_GB) return 1;
@@ -1213,16 +1227,28 @@ function streamScore(p, cfg) {
   // 25 Mbps buffering risk penalised, efficient encodes preferred.
   const gbFit = sizeBytes(p.size) / 1e9;
   if (gbFit > 0 && cfg.sizeClassOrder) { // TV: quality-first, no bitrate penalty
-    const durS = durationSeconds(p.duration) || FEATURE_MINUTES * 60;
+    // v2.0.9: episodes at 45 min, not 150 — Beast Games 3.83 GB
+    // episode is ~11.3 Mbps (pixeldrain/Jio could not sustain it,
+    // "Starting stream..." forever) but scored as 3.4 Mbps.
+    // Threshold 25 -> 8 Mbps: direct hosts throttle well below
+    // the home-net headline speed.
+    const durS = durationSeconds(p.duration)
+      || (p.isSeries ? EPISODE_MINUTES * 60 : FEATURE_MINUTES * 60);
     const mbps = (gbFit * 8000) / durS;
-    if (mbps > 25) s -= Math.min(15, (mbps - 25) * 0.5);
+    if (mbps > 8) s -= Math.min(18, (mbps - 8) * 1.5);
     // v2.0.6: huge files must not top the list (Creator audit:
     // 35 GB Remux was #2 on desktop, 16 GB #3) — buffering/data.
     if (gbFit > 8) s -= Math.min(60, (gbFit - 8) * 3);
   }
+  // v2.0.9: AV1 decode is heavy/absent on basant's phone (Helio
+  // G35, no AV1 HW) — prefer x264/H265 at equal quality.
+  if (Array.isArray(p.encode) && p.encode.includes('AV1')) s -= 6;
   // Health-probe latency (set by healthCheckDemote): a direct host
   // answering in 100 ms starts faster than one answering in 800 ms.
-  if (typeof p.healthMs === 'number') s -= Math.min(10, p.healthMs / 100);
+  // v2.0.9: cap 10 -> 4 (pixeldrain TTFB varies 1.0-2.4 s; the
+  // old penalty flipped close scores randomly — Beast Games
+  // Hindi row lost #1 to probe-latency noise alone).
+  if (typeof p.healthMs === 'number') s -= Math.min(4, p.healthMs / 250);
   // v1.9.6: host gave no answer within the probe budget — it
   // cannot be the autoplay #1 (8 s + HTTP 428 measured live).
   if (p.slowStart) s -= 45;
@@ -1430,7 +1456,12 @@ function formatStream(p, index) {
   // never contradict the line.
   const audioLangs = p.audioLangs
     || new Set([...p.langs].filter((l) => LANG_LABEL[l]));
-  const langPart = orderLangs(audioLangs).map((l) => LANG_LABEL[l]).join(' + ');
+  let langPart = orderLangs(audioLangs).map((l) => LANG_LABEL[l]).join(' + ');
+  // v2.0.9: bare Multi/Dual rows showed only "DD+ 2.0" — basant
+  // could not tell why they ranked near Hindi. Name it honestly:
+  // "Audio: Multi | DD+ 2.0" (never invent Hindi).
+  if (!langPart && p.langs.has('multi')) langPart = 'Multi';
+  else if (!langPart && p.langs.has('dual')) langPart = 'Dual';
   let codecPart = '';
   if (p.audio.length) {
     codecPart = p.audio[0];

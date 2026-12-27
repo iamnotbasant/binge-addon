@@ -125,7 +125,7 @@ async function fetchSource(source, type, id, opts = {}) {
       return { name: source.name, ok: false, streams: [], cam: [], status: 200, latencyMs: latency };
     }
     const input = json.streams.slice(0, MAX_INPUT_PER_SOURCE);
-    const { kept, cam, dropped } = processSourceStreams(source.name, input, opts);
+    const { kept, cam, dropped } = processSourceStreams(source.name, input, { ...opts, type });
     console.log(`[binge-addon] source=${source.name} status=200 raw=${json.streams.length} kept=${kept.length} cam=${cam.length} dropped=${JSON.stringify(dropped)} latencyMs=${latency}`);
     recordOutcome(source.name, true);
     return { name: source.name, ok: true, streams: kept, cam, status: 200, latencyMs: latency };
@@ -287,7 +287,6 @@ async function fetchAllStreams(type, id, opts = {}) {
   return collected;
 }
 
-module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthCheckDemote, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN, HDHUB_WAIT_MS, breakerState: (name) => breaker.get(name) || null, headRefusedHosts: () => headRefusedHosts, clearHeadRefused: () => headRefusedHosts.clear() };
 
 // Merge duplicate rows (v1.6.3): the same file on several hosts
 // (HdHub serves one file on 4 hosts; Torrentio re-uploads the same
@@ -407,7 +406,7 @@ function mergeStreamResults(results, cap, cmps) {
 // Whole check is budget-capped (HEALTH_BUDGET_MS) so it cannot undo
 // the v1.7.4 early-return speed; the 240 s stream edge-cache caches
 // the result with the list. opts.fetchFn is injectable for tests.
-const HEALTH_TOP_N = 6; // v1.9.6: top 8 is enough to guard #1; fewer probes, faster
+const HEALTH_TOP_N = 8; // v2.0.9: 6 -> 8 (dead PenguPlay rows sat at #3-#7 unprobed)
 // v1.9.9: hosts that refuse HEAD (403/405) are remembered for
 // 30 min per instance — next probe goes straight to the range
 // GET instead of paying a doomed HEAD round-trip first.
@@ -425,7 +424,12 @@ function markHeadRefused(url) {
     headRefusedHosts.set(new URL(url).hostname, Date.now());
   } catch (e) { /* unparseable URL: nothing to remember */ }
 }
-const HEALTH_BUDGET_MS = 900;
+// v2.0.9: 900 -> 1800 ms. Pixeldrain HEAD TTFB measured 1.0-2.4 s
+// (VM, 27 Dec 2026); at 900 ms healthy Hindi rows randomly got
+// slowStart and fell below torrents (Beast Games phone list:
+// Hindi direct at #17/#18). Probes run in parallel and return as
+// soon as all answer, so the budget only binds on silent hosts.
+const HEALTH_BUDGET_MS = 1800;
 const HEALTH_SOURCES = new Set(['hdhub', 'pencari', 'penguplay']);
 async function probeUrl(url, headers, fetchFn, deadlineMs) {
   const attempt = async (method, extraHeaders) => {
@@ -443,7 +447,9 @@ async function probeUrl(url, headers, fetchFn, deadlineMs) {
       // Drain/cancel the body so the socket frees immediately — a
       // range GET that ignores Range would otherwise stream the file.
       if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});
-      return res.status;
+      let contentType = '';
+      try { contentType = (res.headers && res.headers.get && res.headers.get('content-type')) || ''; } catch (e) { /* mock */ }
+      return { status: res.status, contentType, viaGet: method === 'GET' };
     } catch (e) {
       return null; // timeout / network — fail-open
     } finally {
@@ -451,13 +457,13 @@ async function probeUrl(url, headers, fetchFn, deadlineMs) {
     }
   };
   if (headRefused(url)) return attempt('GET', { Range: 'bytes=0-0' });
-  let status = await attempt('HEAD', {});
-  if (status === 405 || status === 403) {
+  let probe = await attempt('HEAD', {});
+  if (probe && (probe.status === 405 || probe.status === 403)) {
     markHeadRefused(url);
-    const getStatus = await attempt('GET', { Range: 'bytes=0-0' });
-    if (getStatus !== null) status = getStatus;
+    const getProbe = await attempt('GET', { Range: 'bytes=0-0' });
+    if (getProbe !== null) probe = getProbe;
   }
-  return status;
+  return probe;
 }
 async function healthCheckDemote(parsed, opts = {}) {
   const fetchFn = opts.fetchFn || fetch;
@@ -476,17 +482,24 @@ async function healthCheckDemote(parsed, opts = {}) {
     const proxyHeaders = (p.raw.behaviorHints && p.raw.behaviorHints.proxyHeaders
       && p.raw.behaviorHints.proxyHeaders.request) || {};
     const t0 = Date.now();
-    const status = await probeUrl(p.raw.url, proxyHeaders, fetchFn, deadlineMs);
+    const probe = await probeUrl(p.raw.url, proxyHeaders, fetchFn, deadlineMs);
+    const status = probe ? probe.status : null;
     p.healthMs = Date.now() - t0; // v1.8.8 fastest-first latency
     // v1.9.6 SLOW-START DEMOTION (basant video 22 Dec 2026: #1
     // PenguPlay row took 8 s to answer then HTTP 428 — "Starting
     // stream..." black screen 20 s+; HdHub row answered 206 video
     // in 1.3 s). 428/429 join the dead set; a probe that gets NO
     // answer inside the budget marks slowStart — score penalty in
-    // parse.js drops it below responsive direct rows. Fail-open
-    // only for definitive-answer hosts (403 etc. keep rank).
+    // parse.js drops it below responsive direct rows.
+    // v2.0.9 (Beast Games): a range GET answering 401/403 is a
+    // dead/blocked file (pixeldrain 403 JSON at S2E1 #3, HEAD and
+    // GET both) — demote. HEAD-only 403 with GET alive still
+    // keeps rank. A 200/206 serving HTML/JSON is not a video.
+    const ct = (probe && probe.contentType) || '';
     const dead = status === 404 || status === 410 || status === 428 || status === 429
-      || (status !== null && status >= 500);
+      || (status !== null && status >= 500)
+      || (!!probe && probe.viaGet && (status === 401 || status === 403))
+      || ((status === 200 || status === 206) && /text\/html|application\/json/i.test(ct));
     if (dead) p.healthDead = true;
     else if (status === null) p.slowStart = true;
     return { p, status, dead };
@@ -500,3 +513,5 @@ async function healthCheckDemote(parsed, opts = {}) {
   const dead = parsed.filter((p) => deadSet.has(p));
   return { parsed: [...alive, ...dead], demoted: dead.length, probed: verdicts.length };
 }
+
+module.exports = { fetchAllStreams, mergeStreamResults, mergeDuplicates, healthCheckDemote, SOURCES, allSources, PER_SOURCE_TIMEOUT_MS, OVERALL_DEADLINE_MS, earlyReturnReady, EARLY_MIN_HINDI_CLEAN, HDHUB_WAIT_MS, HEALTH_TOP_N, HEALTH_BUDGET_MS, breakerState: (name) => breaker.get(name) || null, headRefusedHosts: () => headRefusedHosts, clearHeadRefused: () => headRefusedHosts.clear() };
