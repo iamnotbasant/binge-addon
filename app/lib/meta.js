@@ -99,8 +99,8 @@ function buildMetaFromTmdb(imdbId, type, d) {
     id: imdbId,
     type,
     name: d.title || d.name,
-    poster: d.poster_path ? `${TMDB_IMG}/w342${d.poster_path}` : undefined,
-    background: d.backdrop_path ? `${TMDB_IMG}/w780${d.backdrop_path}` : undefined,
+    poster: d.poster_path ? `${TMDB_IMG}/w500${d.poster_path}` : undefined, // v2.2.0 large; phone downsized in handler
+    background: d.backdrop_path ? `${TMDB_IMG}/w1280${d.backdrop_path}` : undefined, // v2.2.0 hero-sharp on desktop
     logo: pickLogo(d.images),
     description: d.overview || undefined,
     releaseInfo: year,

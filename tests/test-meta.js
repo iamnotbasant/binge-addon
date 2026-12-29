@@ -215,8 +215,8 @@ console.log('=== 1. Ramayana tt27988879 ===');
   eq(m.year, '2026', 'year set from release_date');
   eq(m.releaseInfo, '2026', 'releaseInfo unchanged');
   eq(m.name, 'Ramayana: Rise of a Legend', 'name unchanged');
-  eq(m.poster, 'https://image.tmdb.org/t/p/w342/vBQ7wks68OhJKlb3RnXSl2yXBXK.jpg', 'poster unchanged');
-  eq(m.background, 'https://image.tmdb.org/t/p/w780/yHVZncPRZr63mezRX20IyKLrSkv.jpg', 'background unchanged');
+  eq(m.poster, 'https://image.tmdb.org/t/p/w500/vBQ7wks68OhJKlb3RnXSl2yXBXK.jpg', 'poster w500 v2.2.0');
+  eq(m.background, 'https://image.tmdb.org/t/p/w1280/yHVZncPRZr63mezRX20IyKLrSkv.jpg', 'background w1280 v2.2.0');
   eq(m.runtime, '195 min', 'runtime unchanged (195 min = 3h 15m)');
   eq(m.director, 'Nitesh Tiwari', 'director unchanged');
   eq(JSON.stringify(m.genres), JSON.stringify(['Fantasy', 'Action', 'Adventure']), 'genres unchanged');
@@ -308,8 +308,8 @@ console.log('=== 4. Live Cinemeta cross-check ===');
     eq(r.tmdbId, 64230, 'Preacher /find returns the real TMDB tv id 64230');
     eq(r.meta && r.meta.name, 'Preacher', 'Preacher meta name');
     eq(r.meta && r.meta.year, '2016', 'Preacher meta year 2016');
-    check(typeof (r.meta && r.meta.poster) === 'string' && r.meta.poster.startsWith('https://image.tmdb.org/t/p/w342/'),
-      'Preacher meta poster present (TMDB w342)');
+    check(typeof (r.meta && r.meta.poster) === 'string' && r.meta.poster.startsWith('https://image.tmdb.org/t/p/w500/'),
+      'Preacher meta poster present (TMDB w500)');
     check(!!(r.meta && r.meta.logo), 'Preacher meta logo present');
     eq(r.meta && r.meta.videos && r.meta.videos.length, 61, 'Preacher meta videos = 61 (season 0 specials 18 + episodes 43)');
     eq(r.meta && r.meta.videos && r.meta.videos[0].id, 'tt5016504:0:1', 'Preacher first video id tt5016504:0:1 (season 0)');

@@ -35,8 +35,8 @@ function catalogs() {
   });
   // --- Watchable rows first ---
   // #1 Trending in India
-  push('trending-indian-movie', 'Trending in India', 'movie');
-  push('trending-indian-series', 'Trending in India', 'series');
+  push('trending-indian-movie', 'Trending in India — Movies', 'movie'); // v2.2.0 clear hero-select name
+  push('trending-indian-series', 'Trending in India — Series', 'series');
   // #1b New Releases — India + Worldwide (v1.3.1, basant 19 Nov 2026)
   push('new-releases-movie', 'New Releases — India + Worldwide', 'movie');
   push('new-releases-series', 'New Releases — India + Worldwide', 'series');
@@ -45,8 +45,8 @@ function catalogs() {
   push('india-buzzing-now-movie', 'India Buzzing Now', 'movie');
   push('india-buzzing-now-series', 'India Buzzing Now', 'series');
   // #2 Trending Worldwide
-  push('global-trending-movie', 'Trending Worldwide', 'movie');
-  push('global-trending-series', 'Trending Worldwide', 'series');
+  push('global-trending-movie', 'Trending Worldwide — Movies', 'movie');
+  push('global-trending-series', 'Trending Worldwide — Series', 'series');
   // #3 Fresh Digital / OTT Drops (movie only)
   push('fresh-digital-drops-movie', 'Fresh Digital Drops', 'movie');
   // #4 Latest Indian Movies — OTT Ready (movie only)
@@ -88,7 +88,7 @@ function catalogs() {
 
 const MANIFEST = {
   id: 'com.bharatstreams',
-  version: '2.1.0',
+  version: '2.2.0',
   name: 'Binge Addon',
   description:
     'Free Hindi-first Indian catalogs and streams. Trending India + Worldwide, New Releases — India + Worldwide, India Buzzing Now, Fresh Digital Drops, Latest Indian Movies & Web Series, Hindi Dubbed Movies & Series, Indian TV & Reality Shows, Releasing Next 30 Days, Big Announcements, Returning Soon and Now in Theatres, with Hindi 1080p streams first. This product uses the TMDB API but is not endorsed or certified by TMDB.',

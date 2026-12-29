@@ -29,10 +29,11 @@ const { readProfiles, writeProfiles, resolveProfile, createCustomProfile } = req
 const { cacheHeadersMiddleware } = require('./lib/http-cache');
 const { createStreamCache } = require('./lib/stream-cache');
 const { fetchSubtitles } = require('./lib/subtitles');
+const { resizeMetaImages, resizeMetas } = require('./lib/images'); // v2.2.0
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -60,14 +61,14 @@ builder.defineCatalogHandler(async ({ type, id, extra }) => {
   if (q) {
     // v1.8.4: 300 s, not 3600 — a 1 h client cache kept showing
     // pre-fix duplicate search rows after v1.8.3 shipped.
-    return { metas: result.metas, cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
+    return { metas: resizeMetas(result.metas, getProfile()), cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
   }
   if (!result) {
     return { metas: [], cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
   }
   // v1.5.9 (20 Nov 2026): 5-min catalog TTL — the 24h cacheMaxAge kept
   // Nuvio showing yesterday's rows (reinstall was the only escape).
-  return { metas: result, cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
+  return { metas: resizeMetas(result, getProfile()), cacheMaxAge: 300, staleRevalidate: 900, staleError: 900 };
 });
 
 // --- Stream handler (§7): tt… ids only, parallel fan-out, 7 s deadline.
@@ -268,7 +269,7 @@ builder.defineMetaHandler(async ({ type, id }) => {
   } else if (via === 'cinemeta') {
     console.log(`[binge-addon] meta ${type}/${id}: resolved via Cinemeta fallback`);
   }
-  return { meta, cacheMaxAge: 86400, staleRevalidate: 86400, staleError: 86400 };
+  return { meta: resizeMetaImages(meta, getProfile()), cacheMaxAge: 86400, staleRevalidate: 86400, staleError: 86400 };
 });
 
 // v2.0.0 subtitles: Hindi + English via OpenSubtitles v3 public

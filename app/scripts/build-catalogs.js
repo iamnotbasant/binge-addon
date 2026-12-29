@@ -79,7 +79,8 @@ const { knob } = require('../lib/config');
 const { fetchBuzzItems, groqAnalyze, matchTmdbTitle, normalizeTitle, buzzFloorPass, mergeBuzzRows, updateBuzzState, validateBuzzState, isCarryFresh, BUZZ_STATE_PATHNAME } = require('../lib/buzz');
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
-const IMG_BASE = 'https://image.tmdb.org/t/p/w342';
+const IMG_BASE = 'https://image.tmdb.org/t/p/w500'; // v2.2.0 poster large; phone downsized at serve time
+const BG_BASE = 'https://image.tmdb.org/t/p/w1280'; // v2.2.0 hero background
 
 // v2.0: every row caps at 20 items (was 90 for some v1 rows).
 const ROW_CAP = 20;
@@ -321,6 +322,9 @@ function toMeta(item, type, imdbId) {
     type,
     name: item.title || item.name,
     poster: item.poster_path ? `${IMG_BASE}${item.poster_path}` : undefined,
+    // v2.2.0: catalog metas carry the backdrop so the home hero is
+    // sharp on desktop (was missing entirely -> blurry hero).
+    background: item.backdrop_path ? `${BG_BASE}${item.backdrop_path}` : undefined,
     posterShape: 'poster',
     releaseInfo: (item.release_date || item.first_air_date || '').slice(0, 4),
     // v1.1.6: same year field as the meta handler, so catalog rows carry
