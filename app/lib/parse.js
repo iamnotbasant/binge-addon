@@ -1236,9 +1236,20 @@ function streamScore(p, cfg) {
       || (p.isSeries ? EPISODE_MINUTES * 60 : FEATURE_MINUTES * 60);
     const mbps = (gbFit * 8000) / durS;
     if (mbps > 8) s -= Math.min(18, (mbps - 8) * 1.5);
-    // v2.0.6: huge files must not top the list (Creator audit:
-    // 35 GB Remux was #2 on desktop, 16 GB #3) — buffering/data.
-    if (gbFit > 8) s -= Math.min(60, (gbFit - 8) * 3);
+    // v2.1.0 (basant 29 Dec 2026 laptop logs: 12.01 GB HdHub at
+    // Stream 2, Deadpool 7.62/11.96 GB at Stream 2/3): the v2.0.6
+    // penalty only started at 8 GB and was too weak — a 7.62 GB
+    // BluRay still outscored sane 1080p rows. Penalty now starts
+    // at 4.5 GB (150-min-normalised, so episodes use the v2.0.9
+    // 45-min basis: 1.18 GB ep = 3.9, untouched; 3.83 GB ep =
+    // 12.8, heavily demoted) and grows 3.5/GB. This is SCORE
+    // only: language rank sits above score in the comparator, so
+    // a Hindi huge file still beats a non-Hindi small file —
+    // Hindi priority first, size demotion within the same audio
+    // tier (basant's sequence, 29 Dec 2026). TV unaffected
+    // (sizeClassOrder null skips this whole block).
+    const gbNorm = (gbFit * FEATURE_MINUTES * 60) / durS;
+    if (gbNorm > 4.5) s -= Math.min(45, (gbNorm - 4.5) * 3.5);
   }
   // v2.0.9: AV1 decode is heavy/absent on basant's phone (Helio
   // G35, no AV1 HW) — prefer x264/H265 at equal quality.
@@ -1270,22 +1281,25 @@ function compareWithProfile(a, b, cfg) {
   const langA = a.unknownLang ? 4 : languageRank(a.langs);
   const langB = b.unknownLang ? 4 : languageRank(b.langs);
   if (langA !== langB) return langA - langB;
-  // v1.9.6: a slowStart direct row (host silent within probe
-  // budget; live PenguPlay HEAD 16 s) ranks below every
-  // responsive row of the same language — even a CAM print that
-  // starts in 1.3 s beats a clean row that never starts.
-  const slowA = a.slowStart ? 1 : 0;
-  const slowB = b.slowStart ? 1 : 0;
-  if (slowA !== slowB) return slowA - slowB;
-  const hostA = hostRank(a);
-  const hostB = hostRank(b);
-  if (hostA !== hostB) return hostA - hostB;
-  // v2.0.6: torrent LAST absolute (basant: "sab mai torrent last")
-  // — direct CAM/HDTC beats clean torrent (Doomsday audit: torrent
-  // unknown-quality was #1 above HdHub HDTC V4).
-  const trA = DIRECT_SCORE_SOURCES.has(a.source) ? 0 : 1;
-  const trB = DIRECT_SCORE_SOURCES.has(b.source) ? 0 : 1;
-  if (trA !== trB) return trA - trB;
+  // v2.1.0 transport/health class (basant 29 Dec 2026: dead
+  // PencariMovie rows sat mid-list; sequence = Hindi first, then
+  // best-for-laptop): within a language —
+  //   0 alive direct (clean or CAM; CAM split below)
+  //   1 probed-dead / slowStart direct (below every alive direct,
+  //     even an alive CAM that starts beats a clean row that
+  //     never starts — v1.9.6 rule kept)
+  //   2 torrent (LAST among playable — v2.0.6 "sab mai torrent
+  //     last"; a dead direct still sits above torrent, it may
+  //     revive and costs no torrent cache)
+  //   3 dead hubcloud host (lowest, existing v1.6.5 demotion)
+  const classOf = (p) => {
+    if (hostRank(p)) return 3;
+    if (!DIRECT_SCORE_SOURCES.has(p.source)) return 2;
+    return (p.healthDead || p.slowStart) ? 1 : 0;
+  };
+  const classA = classOf(a);
+  const classB = classOf(b);
+  if (classA !== classB) return classA - classB;
   const camA = a.isCam ? 1 : 0;
   const camB = b.isCam ? 1 : 0;
   if (camA !== camB) return camA - camB;

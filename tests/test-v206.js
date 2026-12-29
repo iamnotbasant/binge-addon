@@ -3,7 +3,7 @@ const assert = require('assert');
 const { MANIFEST } = require('../app/lib/manifest');
 const { compareWithProfile, streamScore } = require('../app/lib/parse');
 const { DEFAULT_PROFILES } = require('../app/lib/profiles');
-assert.strictEqual(MANIFEST.version, '2.0.9');
+assert.strictEqual(MANIFEST.version, '2.1.0');
 assert.strictEqual(MANIFEST.catalogs.length, 20);
 const cfg = DEFAULT_PROFILES.desktop;
 const base = { langs: new Set(['hindi']), resolution: 1080, visual: 'WEB-DL', size: {value:2.4,unit:'GB'}, seeders: 100, displayTitle: 'X', raw: {} };

@@ -406,7 +406,7 @@ function mergeStreamResults(results, cap, cmps) {
 // Whole check is budget-capped (HEALTH_BUDGET_MS) so it cannot undo
 // the v1.7.4 early-return speed; the 240 s stream edge-cache caches
 // the result with the list. opts.fetchFn is injectable for tests.
-const HEALTH_TOP_N = 8; // v2.0.9: 6 -> 8 (dead PenguPlay rows sat at #3-#7 unprobed)
+const HEALTH_TOP_N = 20; // v2.0.9: 6 -> 8; v2.1.0: 8 -> 20 (29 Dec laptop log: dead PencariMovie rows at Stream 29-32 were never probed — only the first 8 direct rows were, and the 12 GB HdHub + Hindi torrent ate those slots. Probes run in parallel under the same 1800 ms deadline, so wall time is unchanged; the list cap is 40, so 20 covers every direct row a user plausibly reaches.)
 // v1.9.9: hosts that refuse HEAD (403/405) are remembered for
 // 30 min per instance — next probe goes straight to the range
 // GET instead of paying a doomed HEAD round-trip first.
@@ -496,12 +496,15 @@ async function healthCheckDemote(parsed, opts = {}) {
     // GET both) — demote. HEAD-only 403 with GET alive still
     // keeps rank. A 200/206 serving HTML/JSON is not a video.
     const ct = (probe && probe.contentType) || '';
-    const dead = status === 404 || status === 410 || status === 428 || status === 429
+    // v2.1.0: 429 is NOT dead — with 20 parallel probes our own
+    // burst can rate-limit a healthy host; it marks slowStart
+    // (below alive direct, above torrent) instead of healthDead.
+    const dead = status === 404 || status === 410 || status === 428
       || (status !== null && status >= 500)
       || (!!probe && probe.viaGet && (status === 401 || status === 403))
       || ((status === 200 || status === 206) && /text\/html|application\/json/i.test(ct));
     if (dead) p.healthDead = true;
-    else if (status === null) p.slowStart = true;
+    else if (status === null || status === 429) p.slowStart = true;
     return { p, status, dead };
   }));
   const deadSet = new Set(verdicts.filter((v) => v.dead).map((v) => v.p));

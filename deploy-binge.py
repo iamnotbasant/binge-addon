@@ -32,7 +32,8 @@ payload = {
     'projectSettings': {'framework': None},
     'files': files,
 }
-with open('/tmp/binge-deploy-payload.json', 'w') as f:
+PAYLOAD = os.path.expanduser('~/workspace/bharat-streams/.binge-deploy-payload.json')
+with open(PAYLOAD, 'w') as f:
     json.dump(payload, f)
 
 def call(method, path, data_arg=None):
@@ -42,7 +43,7 @@ def call(method, path, data_arg=None):
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stdout, r.stderr.strip()
 
-rc, out, err = call('POST', '/v13/deployments?forceNew=1', '@/tmp/binge-deploy-payload.json')
+rc, out, err = call('POST', '/v13/deployments?forceNew=1', '@' + PAYLOAD)
 print('create:', err, flush=True)
 if rc != 0:
     print(out[-2000:])

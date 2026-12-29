@@ -6,7 +6,7 @@ const { MANIFEST } = require('../app/lib/manifest');
 const { compareWithProfile, streamScore, languageRank, sizeClass, formatStream } = require('../app/lib/parse');
 const { healthCheckDemote, HEALTH_TOP_N, HEALTH_BUDGET_MS } = require('../app/lib/sources');
 const { DEFAULT_PROFILES } = require('../app/lib/profiles');
-assert.strictEqual(MANIFEST.version, '2.0.9');
+assert.strictEqual(MANIFEST.version, '2.1.0');
 assert.strictEqual(MANIFEST.catalogs.length, 20);
 assert.strictEqual(MANIFEST.id, 'com.bharatstreams');
 
@@ -43,7 +43,7 @@ assert.ok(streamScore(mk({ langs: new Set(['hindi']), size: { value: 2, unit: 'G
   > streamScore(mk({ langs: new Set(['hindi']), size: { value: 2, unit: 'GB' }, encode: ['AV1'] }), cfg), 'AV1 below x264');
 
 (async () => {
-  assert.strictEqual(HEALTH_TOP_N, 8);
+  assert.strictEqual(HEALTH_TOP_N, 20);
   assert.strictEqual(HEALTH_BUDGET_MS, 1800);
   // Range-GET 403 = dead (pixeldrain removed file); HEAD 403 + GET 206 alive.
   const rows = [

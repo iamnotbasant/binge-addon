@@ -32,7 +32,7 @@ const { fetchSubtitles } = require('./lib/subtitles');
 
 const STREAM_CAP = 40;
 const ADDON_NAME = 'binge-addon';
-const VERSION = '2.0.9';
+const VERSION = '2.1.0';
 
 const builder = new addonBuilder(MANIFEST);
 
@@ -126,11 +126,13 @@ async function computeStreams(type, id, requestedProfileId) {
   // budget, fail-open) and demote definitively dead links below
   // every playable row — "working stream sabse upper".
   const health = await healthCheckDemote(mergedParsed);
-  // v1.8.8 fastest-first: re-sort alive rows with probe latency in
-  // the score; dead rows stay demoted below every alive row.
-  const aliveRows = health.parsed.filter((p) => !p.healthDead)
+  // v1.8.8 fastest-first: re-sort with probe latency in the score.
+  // v2.1.0: sort ALL rows through the comparator — its health
+  // class puts probed-dead/slowStart direct below alive direct
+  // but above torrent (torrent last, dead hubcloud lowest),
+  // instead of appending dead rows at the very end.
+  const parsed = [...health.parsed]
     .sort((a, b) => compareWithProfile(a, b, prof));
-  const parsed = [...aliveRows, ...health.parsed.filter((p) => p.healthDead)];
   const demoted = health.demoted;
   if (demoted) console.log(`[binge-addon] stream ${type}/${id}: health-check demoted ${demoted} dead row(s)`);
   // v1.2.1: the display format is the locked v1.1.3 Telegram shape
