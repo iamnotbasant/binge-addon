@@ -1189,7 +1189,8 @@ function sizeClassRank(p, sizeClassOrder) {
 
 // v1.8.8 BEST-FIRST SCORE (basant approved 22 Dec 2026, reversing
 // torrent-first v1.7.0 after the 40 GB Nuvio torrent-cache report):
-// within a language group (Hindi-first stays absolute, host demotion
+// within a transport class + language group (v2.3.0: direct
+// before torrent across languages; Hindi first within each)
 // stays), direct HTTP and torrents compete on one score — best
 // overall tops the list for autoplay.
 //   direct HTTP (HdHub/PenguPlay/PencariMovie) +28: instant start,
@@ -1272,25 +1273,29 @@ function compareWithProfile(a, b, cfg) {
   // v1.9.2 CAM VISIBLE (basant 22 Dec 2026: "HDTC etc jo bhi hai
   // sab kuch" dikhao, latest upar — reverses v1.1.2 CAM-hidden
   // last-resort): CAM/HDTC rows are no longer hidden when clean
-  // rows exist. Order: language absolute first, then clean above
-  // CAM within the language, then within CAM class latest print
-  // first (Version 3 > Version 2 > none), then print kind
-  // (TeleCine > HDTS/HDTC > SCR > CAM), then the profile keys.
-  // CAM-only title: best CAM is #1 for autoplay. Living inside
-  // the comparator keeps merge sort + health re-sort consistent.
-  const langA = a.unknownLang ? 4 : languageRank(a.langs);
-  const langB = b.unknownLang ? 4 : languageRank(b.langs);
-  if (langA !== langB) return langA - langB;
-  // v2.1.0 transport/health class (basant 29 Dec 2026: dead
-  // PencariMovie rows sat mid-list; sequence = Hindi first, then
-  // best-for-laptop): within a language —
+  // rows exist. Within a transport class + language, clean above
+  // CAM, then within CAM class latest print first (Version 3 >
+  // Version 2 > none), then print kind (TeleCine > HDTS/HDTC >
+  // SCR > CAM), then the profile keys. CAM-only title: best CAM
+  // is #1 for autoplay. Living inside the comparator keeps merge
+  // sort + health re-sort consistent.
+  //
+  // v2.3.0 TRANSPORT BEFORE LANGUAGE (basant 29 Dec 2026, Fool
+  // Night S01E01 screenshot: Hindi torrents Stream 1-4, HdHub
+  // Multi direct Stream 5-6 — "torrent sabse upper jaruri nhi
+  // hai, pehle HdHub wala hona chahiye upper"): direct-vs-torrent
+  // now outranks language. Order:
+  //   1 Hindi direct   2 Multi/other direct (HdHub etc.)
+  //   3 Hindi torrent  4 other torrent
+  // Language orders WITHIN direct and WITHIN torrent separately
+  // (named Hindi > bare Multi inside each). Transport/health
+  // class (v2.1.0 classes kept):
   //   0 alive direct (clean or CAM; CAM split below)
   //   1 probed-dead / slowStart direct (below every alive direct,
   //     even an alive CAM that starts beats a clean row that
-  //     never starts — v1.9.6 rule kept)
+  //     never starts — v1.9.6 rule kept; still above torrent)
   //   2 torrent (LAST among playable — v2.0.6 "sab mai torrent
-  //     last"; a dead direct still sits above torrent, it may
-  //     revive and costs no torrent cache)
+  //     last", now absolute across languages too)
   //   3 dead hubcloud host (lowest, existing v1.6.5 demotion)
   const classOf = (p) => {
     if (hostRank(p)) return 3;
@@ -1300,6 +1305,9 @@ function compareWithProfile(a, b, cfg) {
   const classA = classOf(a);
   const classB = classOf(b);
   if (classA !== classB) return classA - classB;
+  const langA = a.unknownLang ? 4 : languageRank(a.langs);
+  const langB = b.unknownLang ? 4 : languageRank(b.langs);
+  if (langA !== langB) return langA - langB;
   const camA = a.isCam ? 1 : 0;
   const camB = b.isCam ? 1 : 0;
   if (camA !== camB) return camA - camB;

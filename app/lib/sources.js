@@ -351,8 +351,9 @@ function mergeDuplicates(list) {
 // (basant 22 Dec 2026: "HDTC etc jo bhi hai sab kuch" dikhao,
 // latest upar): CAM/HDTC rows are NO LONGER hidden when clean
 // rows exist (reverses v1.1.2 last-resort hiding). Clean + CAM
-// merge into ONE list; the comparator orders language first,
-// clean above CAM within the language, latest print (Version)
+// merge into ONE list; the comparator orders transport first
+// (v2.3.0 direct before torrent), then language, clean above
+// CAM within the language, latest print (Version)
 // first within CAM — CAM rows stay visible below clean rows of
 // the same language, clearly marked in the Quality line, and a
 // CAM-only title's best CAM is #1. Returns { parsed, usedCam }

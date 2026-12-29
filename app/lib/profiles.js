@@ -40,8 +40,9 @@ const SIZE_CLASSES = [0, 1, 2, 3];
 // v1.8.8 BEST-FIRST + DIRECT-FIRST (basant 22 Dec 2026: "PenguPlay
 // ya HdHub ko upar rakh sakte ho, torrent tum last mein rakh sakte
 // ho"): language > host > transport (direct before torrent) >
-// score. Hindi torrent still beats English direct (language first,
-// standing locked rule).
+// score. v2.3.0: direct beats torrent across languages (HdHub
+// Multi above Hindi torrent — basant 29 Dec 2026); Hindi first
+// within direct and within torrent separately.
 // reversing torrent-first v1.7.0): language > host > score, then
 // the old keys as tiebreaks. See streamScore in lib/parse.js.
 const KEY_ORDER = ['language', 'host', 'transport', 'score', 'resolution', 'source', 'sizeClass', 'tier', 'size', 'seeders'];
